@@ -426,7 +426,7 @@ h2:focus-visible { outline: 3px solid var(--fg); }
 :is(.col, .col-in, .dw, .dk) > .sub-h,
 :is(.col, .col-in, .dw, .dk) > :is(.reels, .about-photo, .contact-actions, .dg, .bwgu-pic, .duo) { margin-top: clamp(40px, 6svh, 96px); }
 :is(.col, .col-in, .dw, .dk) > .sub-h + * { margin-top: clamp(16px, 2.4svh, 32px); }
-:is(.col, .col-in, .dw, .dk) > .small-note { margin-top: clamp(16px, 2.4svh, 32px); }
+:is(.col, .col-in, .dw, .dk, .story-block) > .small-note { margin-top: clamp(16px, 2.4svh, 32px); }
 :is(.col, .col-in) > .duo { margin-top: clamp(64px, 10svh, 144px); }
 :is(.col, .col-in) > h2 + .duo, :is(.col, .col-in) > .lead-line + .duo { margin-top: clamp(20px, 3svh, 44px); }
 :is(.col, .col-in) > .duo:first-child { margin-top: 0; }
@@ -471,7 +471,7 @@ html.js[data-layout="wide"] .duo > .dk { margin-top: 0; }
 .hero-fig dt { font-size: var(--step-lead); font-weight: 900; font-stretch: 85%; letter-spacing: -0.02em; line-height: 1.05; font-variant-numeric: tabular-nums; }
 .hero-fig dd { margin-top: 0.15em; max-width: 15em; font-size: var(--step-body); line-height: 1.35; }
 .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; }
-.hero-email { padding: 0 0.9em; }
+.hero-email, .hero-cv { padding: 0 0.9em; }
 
 /* ---------- clips ---------- */
 
@@ -1012,12 +1012,13 @@ html.js:not([data-layout="wide"]) .hero-photo { -webkit-mask-image: linear-gradi
 .scr { color: var(--ink); }
 
 /* "What testing taught me": three lessons in a row, each under a rule */
-.col-in > .tests-block { margin-top: clamp(80px, 13svh, 176px); }
+.col-in > :is(.tests-block, .story-block) { margin-top: clamp(80px, 13svh, 176px); }
 .tests { display: grid; gap: clamp(28px, 4svh, 48px) var(--duo-gap, 48px); margin-top: clamp(20px, 3.2svh, 44px); }
 html.js[data-layout="wide"] .tests, html.js[data-layout="tall"] .tests { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .tests > li { position: relative; }
 .test-t { font-size: var(--step-lead); font-weight: 800; letter-spacing: -0.015em; line-height: 1.2; text-wrap: balance; }
 .tests .body-copy { margin-top: 0.6em; }
+.tests--story { padding-inline-start: 0; list-style: none; }
 
 /* AI pipeline: four steps read as one assembly line, top to bottom: a small number, the step word very large
    (site.js sizes it so all four share the first screen with the headline, head size at most), its line small beside
@@ -1429,7 +1430,7 @@ html.js[data-field="workflow"], .sec--workflow {
 /* ---- five type sizes: small, body, lead, head, display (the hero name's size, set by site.js) ---- */
 :root { --display: var(--step-mega); }
 html.js:not([data-layout="phone"]) :is(#ads-h, #tw-h, #wf-h, #bw-h, #about-h) { font-size: var(--h-fit, var(--step-head)); white-space: normal; }
-.sub-h, .sec--films .tests-block > .sub-h, .sec--films .proof-block > .sub-h { font-size: var(--step-lead); font-stretch: 75%; line-height: 1.05; }
+.sub-h, .sec--films :is(.tests-block, .story-block, .proof-block) > .sub-h { font-size: var(--step-lead); font-stretch: 75%; line-height: 1.05; }
 .stat--mega dt, .more-ads .stat--mega dt, .stat-row--tw .stat--mega dt { font-size: var(--display); letter-spacing: -0.045em; }
 html.js[data-layout="wide"] .contact-h { font-size: var(--display); }
 .ad-kd, html.js[data-layout="wide"] .ad-pair .ad-kd { font-size: var(--step-lead); }
@@ -1500,7 +1501,7 @@ html.js[data-layout="wide"] .stat-row--ads .stat dd { margin-top: 0.4em; font-si
 
 /* screen 4: what testing taught me, a stacked type poster at the full width */
 html.js[data-layout="wide"] .col-in > .tests-block,
-html.js[data-layout] .col-in > .tests-block { margin-top: clamp(96px, 15svh, 200px); }
+html.js[data-layout] .col-in > :is(.tests-block, .story-block) { margin-top: clamp(96px, 15svh, 200px); }
 .tests { row-gap: clamp(48px, 7svh, 104px); }
 .test-t { max-width: 18em; line-height: 0.92; text-wrap: balance; }
 .tests .body-copy { max-width: 40em; margin-top: clamp(10px, 1.4svh, 18px); }

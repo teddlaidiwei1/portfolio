@@ -1139,7 +1139,9 @@
       box.appendChild(wipeEl);
       wipeCx = wipeEl.getContext('2d', { alpha: true });
     }
-    wipeDpr = Math.min(window.devicePixelRatio || 1, 2);
+    // r15 mobile pass: one flat colour circle needs no retina sharpness while it sweeps; on a touch screen (phone or
+    // tablet) it is drawn at 1.25x (a 3x phone filled 9x the pixels before, an iPad about 2.6x). Mouse screens keep 2x.
+    wipeDpr = Math.min(window.devicePixelRatio || 1, matchMedia('(pointer: coarse)').matches ? 1.25 : 2);
     // (touch: 160 px more, so the strip under a browser bar that slides away is covered too)
     wipeH = L.H + (matchMedia('(pointer: coarse)').matches ? 160 : 0);
     var cw = Math.round(L.W * wipeDpr), ch = Math.round(wipeH * wipeDpr);
@@ -1605,7 +1607,7 @@
   function frame(now) {
     frameN++;
     var y = window.scrollY;
-    if (window.innerWidth !== lastW || window.innerHeight !== lastH) onResize();
+    if (window.innerWidth !== lastW || window.innerHeight !== lastH) { if (barSlid()) lastH = window.innerHeight; else onResize(); }
     if (dirty || y !== lastY) {
       if (y !== lastY) movedAt = performance.now();
       dirty = false; lastY = y;
@@ -1648,6 +1650,32 @@
         return;
       }
     }
+  }
+  // r15 mobile pass (2 Dec): on a phone or tablet, Safari's and Chrome's address bar slides away and back while the
+  // visitor scrolls, which changes innerHeight by 50-120 px on every swipe. That used to run the whole layout()
+  // and scrollTo() mid-swipe (a jump and a stall each time). A height-only change that small is the browser bar:
+  // keep the layout (the 3D canvas and the wipe already reach 140-160 px further down for this) and only re-lay
+  // out for a real change: a new width (rotation) or a bigger height change (keyboard, split view).
+  // Review fixes (Gemini, same day): growth is capped below the wipe canvas's 160 px overscan (the 3D canvas resizes
+  // itself when it is outgrown), and a layout made while the bar was hidden (a reload or a back-navigation mid-page)
+  // is redone once the window is back at the small viewport height (100svh, read from a hidden probe).
+  var touchQ = matchMedia('(pointer: coarse)');
+  var svhProbe = null;
+  function svhNow() {
+    if (!svhProbe) {
+      svhProbe = document.createElement('div'); svhProbe.setAttribute('aria-hidden', 'true');
+      svhProbe.style.cssText = 'position:fixed;top:0;left:0;width:0;height:100svh;visibility:hidden;pointer-events:none';
+      document.body.appendChild(svhProbe);
+    }
+    return svhProbe.offsetHeight;
+  }
+  function barSlid() {
+    if (!touchQ.matches || window.innerWidth !== lastW || !L || !L.H) return false;
+    var d = window.innerHeight - L.H;
+    if (d < -180 || d > 150) return false;
+    var svh = svhNow();
+    if (svh && L.H > svh + 4 && Math.abs(window.innerHeight - svh) <= 4) return false;
+    return true;
   }
   var resizeT = 0;
   function onResize() {

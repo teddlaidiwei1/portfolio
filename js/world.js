@@ -209,6 +209,13 @@ YOU turns to the camera and waves once.
 WORLD.wave();
 ```
 
+### `WORLD.poke()`
+The same as a tap on the planet zoomed out (r18, for the page's "Tap the planet" control): plays the next
+what-if and fires `world:poke`. Returns false and does nothing during the intro or when the camera is not zoomed out.
+```js
+btn.addEventListener('click', function () { WORLD.poke(); });
+```
+
 ### `WORLD.pause()` / `WORLD.resume()`
 Stop / restart the render loop (W also pauses by itself when the tab is hidden).
 ```js
@@ -248,15 +255,15 @@ WORLD.ready.then(function () { document.documentElement.classList.add('world-in'
 | `world:intro-done` | `null` | intro finished |
 | `world:failed` | `{reason}` | no WebGL / context lost: show the still pictures |
 | `world:hud` | `{stop, left: {value, caption}, extra}` | a scene (or W) has a new HUD reading for its stop |
-| `world:poke` | `{title, mode}` | the planet was clicked zoomed out; show `title` for 3 s |
+| `world:poke` | `{title, mode, slug}` | the planet was clicked zoomed out (or `WORLD.poke()`); show `title` for 3 s; `slug` is the reel's tile (`data-slug`) |
 | `world:scene` | `{stop, state}` | `state` = `'loaded'`, `'arrived'`, `'left'`, `'disposed'` |
 ```js
 addEventListener('world:poke', function (e) { hudLeft.show(e.detail.title, 3000); });
 addEventListener('world:hud', function (e) { if (e.detail.stop === currentStop) hudLeft.set(e.detail.left); });
 ```
-`world:poke` titles, in order: `What if the world lost gravity?`, `What if a typhoon hit Singapore?`,
-`What if the Earth stopped spinning?`, `What if the floor really was lava?`, `What if everyone turned into you?`
-(modes `gravity`, `typhoon`, `stop`, `lava`, `clones`).
+`world:poke` titles, in order (r18: only the what-ifs that are posted reels): `What if the world lost gravity?`
+(slug `gravity`), `What if a typhoon hit Singapore?` (`typhoon`), `What if the Earth stopped spinning?` (`earth`)
+(modes `gravity`, `typhoon`, `stop`).
 
 ## Scene side (scene builders)
 
@@ -381,12 +388,12 @@ W removes your group and disposes its geometries after `dispose()`; materials fr
   NAMES.forEach(function (n, i) { stops[n] = i * STEP; });
   function norm(n) { n = ALIAS[n] || n; return typeof n === 'string' && Object.prototype.hasOwnProperty.call(stops, n) ? n : null; }
   var SCENE_FILES = (window.WORLD_SCENES && window.WORLD_SCENES.slice) ? window.WORLD_SCENES.slice() : ['tinyworld'];
+  // r18 (14 Dec): a poke plays only the what-ifs that are posted reels; each names its reel's tile in tinyworld
+  // (data-slug), so the page can offer that reel. Lava and clones stay in W for scenes but are not poked.
   var POKES = [
-    { mode: 'gravity', title: 'What if the world lost gravity?' },
-    { mode: 'typhoon', title: 'What if a typhoon hit Singapore?' },
-    { mode: 'stop', title: 'What if the Earth stopped spinning?' },
-    { mode: 'lava', title: 'What if the floor really was lava?' },
-    { mode: 'clones', title: 'What if everyone turned into you?' }
+    { mode: 'gravity', title: 'What if the world lost gravity?', slug: 'gravity' },
+    { mode: 'typhoon', title: 'What if a typhoon hit Singapore?', slug: 'typhoon' },
+    { mode: 'stop', title: 'What if the Earth stopped spinning?', slug: 'earth' }
   ];
 
   var root = document.documentElement;
@@ -2764,10 +2771,12 @@ W removes your group and disposes its geometries after `dispose()`; materials fr
     clearTimeout(pokeTimer);
     poke = pk;
     setGlobeMode(pk.mode);
-    emit('world:poke', { title: pk.title, mode: pk.mode });
+    emit('world:poke', { title: pk.title, mode: pk.mode, slug: pk.slug });
     wiStart(pk.mode, true);
   }
   WORLD._poke = doPoke; // test hook
+  // r18: the page's own "Tap the planet" control: the same as a tap on the planet, and only when a tap would work
+  WORLD.poke = function () { if (!intro.done || diveE >= 0.1) return false; doPoke(); return true; };
   WORLD._cam = cam; // test hook
   WORLD._placePx = function (n) { n = norm(n) || diveStop; var pm = PLACE[n].mount; pm.updateWorldMatrix(true, false); var v0 = new T.Vector3(); pm.localToWorld(v0); var s0 = toScreen(v0); return { x: s0.x, y: s0.y }; }; // test hook
   WORLD._snapDive = function (v) { diveS.snap(clamp(+v || 0, 0, 1)); dirty = true; }; // test hook (the next setScene sets the goal again)

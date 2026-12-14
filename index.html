@@ -97,6 +97,16 @@
         </div>
       </div>
     </div>
+    <!-- r18: the first screen's toy. The planet plays a what-if from one of the reels; after a poke this offers that
+         reel. site.js shows it by the planet once the planet has landed (never over text, his face or the 3D). -->
+    <div class="toy" id="toy">
+      <p class="toy-title" id="toy-title" aria-hidden="true" hidden></p>
+      <div class="toy-row">
+        <button class="toy-btn" id="toy-watch" type="button" hidden>Watch this reel</button>
+        <button class="toy-btn" id="toy-poke" type="button">Tap the planet<span class="sr-only"> to play a what-if from my reels</span></button>
+      </div>
+    </div>
+    <p class="sr-only" id="toy-say" aria-live="polite"></p>
     <img class="sec-still sec-still--logo" src="img/world-fallback.png" width="1080" height="1080" loading="lazy" decoding="async"
          alt="Tedd's tinyworld logo: a small low-poly planet with a guy in a yellow shirt standing on top">
   </section>

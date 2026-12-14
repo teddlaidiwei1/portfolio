@@ -1585,6 +1585,8 @@
   var pokeHero = false;
   window.addEventListener('world:poke', function (e) {
     var d = e.detail || {}; if (!d.title || !hudL || !hudR) return;
+    // r18: tall and phone, the control by the planet names it on the first screen instead (this place crosses YOU)
+    if (toyHasTitle()) return;
     pokeUntil = performance.now() + 3000;
     pokeHero = S.cur === 0;
     if (!pokeHero) hudL.classList.remove('is-empty');
@@ -1593,6 +1595,199 @@
     dirty = true;
     pokeTimer = setTimeout(function () { pokeUntil = 0; if (pokeHero) { pokeHero = false; kmShown = ''; capShown = ''; } hudPlace(); dirty = true; }, 3010);
   });
+
+  // ---------- r18: tap the planet ----------
+  // The first screen's toy (NextWork idea 1, 14 Dec): a small control by the planet plays a what-if, as a tap on the
+  // planet does (only the three that are posted reels). After a poke it offers that reel ("Watch this reel": runs
+  // down to tinyworld and plays the reel's tile) and another go ("Again"); tall and phone, it also names the what-if
+  // (the readout's place there crosses YOU). Each button keeps its one job. It shows only on the first screen at its
+  // top, once the planet has landed, in the first free place by the planet that touches no text, his face, the name,
+  // a readout or the 3D. With no such place it is kept for the keyboard only (shown while focused, like a skip link).
+  // (review round 1, Codex Sol: one scroll handler for the jump, no timed change of job, sizes re-read after a
+  // layout and once the web font is in, the live region outside the control.)
+  var toyEl = $('#toy'), toyPoke = $('#toy-poke'), toyGo = $('#toy-watch'), toyTitle = $('#toy-title'), toySay = $('#toy-say');
+  var toy = { slug: null, title: '', on: false, sr: false, at: 0, L: null, x: null, y: null, w: 0, sz: null, k: '', arrow: '\u2193', first: true, end: false, hr: 0 };
+  var TOY_GAP = 28, TOY_TITLES = ['What if the Earth stopped spinning?', 'What if the world lost gravity?', 'What if a typhoon hit Singapore?'];
+  // tall and phone, the control names the what-if on the first screen, so the readout does not
+  function toyHasTitle() { return !!(toy && toy.on && S.cur === 0 && L.mode !== 'wide'); }
+  function toyText(btn, text, srText, arrow, arrowFirst) {
+    btn.textContent = '';
+    var ar = null;
+    if (arrow) { ar = document.createElement('span'); ar.setAttribute('aria-hidden', 'true'); ar.textContent = arrowFirst ? arrow + '\u00a0' : '\u00a0' + arrow; }
+    if (ar && arrowFirst) btn.appendChild(ar);
+    btn.appendChild(document.createTextNode(text));
+    if (srText) { var s = document.createElement('span'); s.className = 'sr-only'; s.textContent = srText; btn.appendChild(s); }
+    if (ar && !arrowFirst) btn.appendChild(ar);
+  }
+  // rest: "Tap the planet" with an arrow toward the planet from where it stands; after a poke: the reel, and again
+  function toyState(slug, title) {
+    var poked = !!slug;
+    toyText(toyPoke, poked ? 'Again' : 'Tap the planet', poked ? ': play another what-if on the planet' : ' to play a what-if from my reels', poked ? '' : toy.arrow, toy.first);
+    toyText(toyGo, 'Watch this reel', title ? ': ' + title : '', '\u2192', false);
+    toyGo.hidden = !poked;
+    var showT = poked && L.mode !== 'wide';
+    toyTitle.textContent = showT ? title : '';
+    toyTitle.hidden = !showT;
+  }
+  // its size in every state, read again after each layout and once the web font is in
+  function toySize() {
+    if (toy.sz) return toy.sz;
+    var wide = L.mode === 'wide', w = 0, h = 0;
+    if (wide) toyEl.style.width = '';
+    else {
+      // tall, phone: as wide as the room beside the CV link (the what-if's title wraps in it)
+      var cv = toyRect($('.hero-cv'));
+      w = Math.round(clamp(cv ? L.W - L.gr - (cv.x + cv.w + TOY_GAP) : 240, 150, 280));
+      toyEl.style.width = px(w);
+    }
+    var end = toyEl.classList.contains('is-end');
+    toyEl.classList.remove('is-end');
+    [null].concat(TOY_TITLES).forEach(function (ti) {
+      toyState(ti ? 'gravity' : null, ti || '');
+      h = Math.max(h, toyEl.offsetHeight);
+      if (wide) w = Math.max(w, toyEl.getBoundingClientRect().width);   // (not offsetWidth: it rounds, and the row would wrap)
+    });
+    if (end) toyEl.classList.add('is-end');
+    toyState(toy.slug, toy.title);
+    toy.sz = { w: Math.ceil(w) + (wide ? 1 : 0), h: Math.ceil(h) };
+    toy.k = '';
+    return toy.sz;
+  }
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { toy.sz = null; toy.at = 0; });
+  function toyRect(el) { if (!el) return null; var r = el.getBoundingClientRect(); return r.width && r.height ? { x: r.left, y: r.top, w: r.width, h: r.height } : null; }
+  // the first free place by the planet (window coordinates; measured only at the top of the first screen)
+  function toyPlace() {
+    // (after a layout: sizes again, and the tallest the run readout has been, so a poke's title there never moves it)
+    if (toy.L !== L) { toy.sz = null; toy.hr = 0; }
+    toy.at = performance.now(); toy.L = L; toy.x = null;
+    var d = call('discRect');
+    // (no planet drawn on this screen: nothing to tap, so no control at all, not even for the keyboard)
+    toy.none = !d || !d.w || !S.zone;
+    if (toy.none) return;
+    var sz = toySize(), w = sz.w, h = sz.h, g = 10, cx = d.x + d.w / 2, wide = L.mode === 'wide';
+    var no = [toyRect(headline), toyRect(heroBio), toyRect(heroFigs), toyRect($('.hero .name')), toyRect(photoEl), toyRect(head)];
+    $$('.hero-actions > *').forEach(function (el) { no.push(toyRect(el)); });
+    // the planet, and the column over its middle where YOU stands and waves (his head is about 0.47 of the disc
+    // above it)
+    no.push({ x: d.x, y: d.y, w: d.w, h: d.h });
+    no.push({ x: cx - d.w * 0.14, y: d.y - d.h * 0.5, w: d.w * 0.28, h: d.h * 0.55 });
+    // the run readout in its corner (wide)
+    var hz = hudSize();
+    if (wide && hudR && hudR._rx !== undefined) no.push({ x: hudR._rx - hz.wr, y: hudR._ry, w: hz.wr, h: hz.hr });
+    no = no.filter(Boolean);
+    // [x, y, arrow toward the planet, right-aligned, arrow before the words]
+    var tries = [], cv = toyRect($('.hero-cv')), DN = '\u2193', youL = cx - d.w * 0.14;
+    toy.hr = Math.max(toy.hr || 0, hz.hr, 84);
+    if (wide && hudR && hudR._rx !== undefined) {
+      var under = hudR._ry + toy.hr + g;
+      // under the run readout, right-aligned with it, over the planet's side of the window (room for a poke's
+      // title in the readout)
+      tries.push([hudR._rx - w, under, DN, true, true]);
+      // the same row, moved left of YOU's column (a big planet: his head comes up close to the readout, 1366x768)
+      tries.push([youL - 8 - g - w, under, DN, true, false]);
+      // left of the run readout, in line with it
+      tries.push([hudR._rx - hz.wr - 16 - w, hudR._ry + Math.max(0, (hz.hr - 44) / 2), DN, true, false]);
+    }
+    // tall, phone: beside the CV link (its first line in line with it), just over the planet
+    if (!wide && cv) tries.push([cv.x + cv.w + TOY_GAP, cv.y + (cv.h - 44) / 2, DN, false, true]);
+    tries.push([cx + d.w * 0.16, d.y - h - g, DN, false, true]);           // right of YOU, just over the disc
+    tries.push([cx - w / 2, d.y - d.h * 0.5 - h - g, DN, false, true]);    // over YOU
+    tries.push([d.x + d.w + g, d.y + d.h * 0.1, '\u2190', false, true]);   // right of the planet
+    tries.push([d.x - w - g, d.y + d.h * 0.1, '\u2192', true, false]);     // left of the planet
+    var top = (L.headB || 0) + 4;
+    for (var i = 0; i < tries.length; i++) {
+      var x = Math.round(clamp(tries[i][0], L.gl, L.W - L.gr - w)), y = Math.round(tries[i][1]);
+      if (y < top || y + h > L.H - 8) continue;
+      var box = { x: x, y: y, w: w, h: h };
+      if (no.some(function (o) { return hits(box, o, 8); })) continue;
+      // into the hero's own coordinates (the control is placed inside the hero section)
+      var hr = secs[0].el.getBoundingClientRect();
+      toy.x = x - hr.left; toy.y = y - hr.top; toy.w = w; toy.end = tries[i][3];
+      if (toy.arrow !== tries[i][2] || toy.first !== tries[i][4]) { toy.arrow = tries[i][2]; toy.first = tries[i][4]; toyState(toy.slug, toy.title); }
+      return;
+    }
+  }
+  function toyPaint() {
+    if (!toyEl || !toyPoke) return;
+    var now = performance.now();
+    var want = introDone && worldLive() && S.cur === 0 && window.scrollY < 8 && !root.classList.contains('qv-open');
+    if (want && (toy.L !== L || !toy.sz || now - toy.at > 2000)) toyPlace();
+    var on = !!want && toy.x !== null, sr = !!want && toy.x === null && !toy.none;
+    if (on) {
+      var k = toy.x + ',' + toy.y + ',' + toy.w + ',' + toy.end;
+      if (toy.k !== k) {
+        toy.k = k;
+        toyEl.style.setProperty('--toy-x', px(toy.x)); toyEl.style.setProperty('--toy-y', px(toy.y));
+        toyEl.style.width = px(toy.w);
+        toyEl.classList.toggle('is-end', !!toy.end);
+      }
+    } else if (sr && toy.k !== 'sr') {
+      toy.k = 'sr';
+      toyEl.style.width = ''; toyEl.classList.remove('is-end');
+      toyEl.style.setProperty('--toy-sr-top', px((L.headB || 0) + 8));
+    }
+    if (toy.on !== on) { toy.on = on; toyEl.classList.toggle('is-on', on); }
+    if (toy.sr !== sr) { toy.sr = sr; toyEl.classList.toggle('is-sr', sr); }
+    // the offer lasts while the first screen is up at its top; after that it is "Tap the planet" again
+    if (toy.slug && !want) { toy.slug = null; toy.title = ''; toyState(null, ''); }
+  }
+  // run down to tinyworld so the reel's tile is in full view (on a dived layout, once the dive has arrived), then
+  // focus the tile and play it. One handler: it waits for the scroll to settle (it needs no scrollend), sets the
+  // place once more, and gives way if the visitor scrolls or presses a key meanwhile.
+  var toyRun = null;
+  function toyWatch(slug) {
+    var tile = $('.clip--reel[data-slug="' + slug + '"]'), sec = $('#tinyworld');
+    if (!tile || !sec) return;
+    if (toyRun) toyRun.end();
+    measure();
+    var line = function () { return (L.mode === 'wide' ? L.headB : Math.max(L.headB, L.clipNow || 0)) + 12; };
+    var target = function () { return clamp(Math.max(jumpY(sec), Math.round(docRect(tile).top - line())), 0, Math.max(0, document.documentElement.scrollHeight - window.innerHeight)); };
+    var run = toyRun = { off: false }, y0 = target(), t0 = performance.now(), last = -1, still = 0;
+    var giveWay = function () { run.off = true; };
+    run.end = function () {
+      run.off = true;
+      window.removeEventListener('wheel', giveWay); window.removeEventListener('touchstart', giveWay); window.removeEventListener('keydown', giveWay);
+    };
+    setTimeout(function () {
+      if (run.off) return;
+      window.addEventListener('wheel', giveWay, { passive: true });
+      window.addEventListener('touchstart', giveWay, { passive: true });
+      window.addEventListener('keydown', giveWay);
+    }, 0);
+    if (history.replaceState) history.replaceState(null, '', '#tinyworld');
+    window.scrollTo({ top: y0, behavior: reduced() ? 'auto' : 'smooth' });
+    (function wait() {
+      if (run.off) { run.end(); return; }
+      var y = window.scrollY, tt = performance.now() - t0;
+      if (Math.abs(y - last) < 0.5) still++; else { still = 0; last = y; }
+      if (!(still >= 4 && (Math.abs(y - y0) < 2 || tt > 700)) && tt < 5000) { requestAnimationFrame(wait); return; }
+      run.end();
+      measure();
+      var y2 = target();
+      if (Math.abs(window.scrollY - y2) > 4) window.scrollTo({ top: y2, behavior: 'auto' });
+      try { tile.focus({ preventScroll: true }); } catch (e) { tile.focus(); }
+      // the reel strip may still be opening (its reveal clips the tile, and a clipped tile counts as off screen and
+      // is stopped): it plays once the strip is open
+      var li = tile.closest('li');
+      requestAnimationFrame(function () { requestAnimationFrame(function () {
+        var an = li && li.getAnimations ? li.getAnimations() : [];
+        var go = function () { if (toyRun === run) playTile(tile); };
+        if (!an.length) { go(); return; }
+        Promise.all(an.map(function (x) { return x.finished.catch(function () {}); })).then(function () { setTimeout(go, 80); });
+      }); });
+    })();
+  }
+  if (toyEl && toyPoke && toyGo && toyTitle) {
+    window.addEventListener('world:poke', function (e) {
+      var d = e.detail || {};
+      if (toySay && d.title) toySay.textContent = 'The planet plays: ' + d.title;
+      var ok = !!(d.slug && $('.clip--reel[data-slug="' + d.slug + '"]'));
+      toy.slug = ok ? d.slug : null; toy.title = ok ? (d.title || '') : '';
+      toyState(toy.slug, toy.title);
+    });
+    toyPoke.addEventListener('click', function () { call('poke'); });
+    toyGo.addEventListener('click', function () { if (toy.slug) toyWatch(toy.slug); });
+  } else toyEl = null;
 
   // ---------- the active section ----------
   function onActive() {
@@ -1630,6 +1825,7 @@
     fadeBig(window.scrollY);
     sendWorld();
     sendBeat();
+    toyPaint();
     now = performance.now();
     if (now - calT > 500) { calT = now; calibrate(); }
     requestAnimationFrame(frame);
@@ -1735,12 +1931,14 @@
     var v = $('video', b);
     if (back) rest(v); else pause(v);
     b.classList.remove('is-playing');
+    if (b.hasAttribute('aria-pressed')) b.setAttribute('aria-pressed', 'false');
   }
   function playTile(b) {
     var v = $('video', b);
     if (!v) return;
     if (v.getAttribute('data-poster')) { v.poster = v.getAttribute('data-poster'); v.removeAttribute('data-poster'); }
     b.classList.add('is-playing');
+    if (b.hasAttribute('aria-pressed')) b.setAttribute('aria-pressed', 'true');
     play(v);
   }
   // one at a time, page-wide: a video that starts pauses all the others (the tiles, the full player)
@@ -1757,7 +1955,9 @@
     var v = $('video', b), full = b.getAttribute('data-full');
     if (!v) return;
     v.autoplay = false; v.removeAttribute('autoplay');
-    v.addEventListener('pause', function () { b.classList.remove('is-playing'); });
+    // r18: a tile that plays in place is a toggle; it says whether it is playing (one that opens the player is not)
+    if (!full) b.setAttribute('aria-pressed', 'false');
+    v.addEventListener('pause', function () { b.classList.remove('is-playing'); if (!full) b.setAttribute('aria-pressed', 'false'); });
     b.addEventListener('click', function () {
       if (full && openPlayer(full, b)) return;
       if (!v.paused) { stopTile(b, false); return; }

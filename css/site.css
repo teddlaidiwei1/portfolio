@@ -865,6 +865,13 @@ html.js.flash[data-field="tinyworld"], html.js.flash .sec--tinyworld { --field: 
 /* with scripts off, each clip shows its poster as a plain picture (with scripts, posters load as they come near) */
 .clip img { width: 100%; height: 100%; object-fit: cover; }
 html:not(.js) .clip video { display: none; }
+html:not(.js) .clip::after, html:not(.js) .clip-muted { display: none; }
+html:not(.js) .clip { cursor: default; }
+#page .clip:focus-visible {
+  outline: 3px solid var(--yellow);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 3px var(--ink), 0 0 0 8px var(--ink);
+}
 /* round 4 (J14): no running line longer than about 70 characters at any size */
 .body-copy, .bio, .dg figcaption, .ad-c { max-width: min(100%, 26em); }
 
@@ -1596,7 +1603,7 @@ html.js[data-layout="wide"] :is(.stat-row--ads, .stat-row--tw) .stat { grid-temp
 .km-big .kb-col { overflow: clip; }
 .km-big .kb-s { display: block; }
 .km-big .kb-s > span { display: block; height: 1.05em; }
-/* grade round 1: the chapter card's next-stop line, under the figure (its room is counted in KB_NEXT in site.js) */
+/* the chapter card's next-stop line, under the figure (its room is counted in KB_NEXT in site.js) */
 .km-big .kb-next {
   position: absolute;
   left: 0.04em;

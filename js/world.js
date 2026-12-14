@@ -1875,7 +1875,7 @@ W removes your group and disposes its geometries after `dispose()`; materials fr
   // fix r4: on a phone the stage is small, so sharpness is cheap: the low tier there renders at the device's pixel
   // ratio up to 2 (it keeps its lighter geometry and has no depth map). Low on a wider screen stays at 1.
   // iPad pass: prCap is the quality watcher's sharpness (1.5, 1.25 or 1 on a 2x screen); see watchQuality()
-  // iPad round 2 (26 Nov, Tedd: "still lag a bit on the scroll"): a tablet starts one step lighter, at 1.25
+  // iPad round 2: a tablet starts one step lighter, at 1.25
   var prCap = tabletQ ? 1.25 : 1.5;
   function pixelRatio() {
     var d = window.devicePixelRatio || 1;
@@ -2967,7 +2967,7 @@ W removes your group and disposes its geometries after `dispose()`; materials fr
   function stepArrived(dt, still, st) {
     var fr = calmFrame(st), f = fxS;
     arrived.f = fr;
-    // grade round 1 (26 Nov, "the planet is a passenger, not a co-star"): while the visitor reads a dived section,
+    // while the visitor reads a dived section,
     // the camera circles its place with the scroll (beat p 0..1 = -ORB..+ORB around the look point's vertical) and
     // stands a touch further back (ORB_D) so the turned place still fits. Scrubbed, so it is the same both ways.
     if (!still && !reducedQ()) {
@@ -3174,7 +3174,7 @@ W removes your group and disposes its geometries after `dispose()`; materials fr
     // ----- placement: centre the figure in the stage
     // lead r6 (calm rule): the float is the first screen's only (the 3D is the hook there); beside a section's text the planet holds still
     bobK += ((curStop === 'hero' ? 1 : 0) - bobK) * Math.min(1, (dt || 0) * 3);
-    // r13 pass B (Tedd: bring the 3D back to life): the gentle float on the first screen is back
+    // r13 pass B: the gentle float on the first screen is back
     var bob = still ? 0 : Math.sin(time * 1.4) * 2.5 * bobK * (1 - smooth(0, 0.3, diveE));   // calm pass: no bob once the dive is under way (a half-dived view holds still)
     floorBob = bob;
     // fix r4: a companion landmark reaches about 3.25 planet units left of the centre; on a narrow companion stage

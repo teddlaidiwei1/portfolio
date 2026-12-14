@@ -174,7 +174,7 @@
     L.zoneTop = zoneTop;
     L.colComp = L.zoneComp.x - L.gap - L.gl;
     // r13 pass B: the planet MOVES from section to section instead of standing in the same right third every time
-    // (Tedd: keep the 3D big). Each work section has its own stage: right, left, low on the right, small on the
+    // (keep the 3D big). Each work section has its own stage: right, left, low on the right, small on the
     // left, the companion, and big for Contact; the text and the work take the other side, never under the 3D.
     // Between two sections whose stages are on opposite sides the planet travels through the middle of the window,
     // big, while no text is on screen (see measure: the gap between the two texts is made a screen and a half).
@@ -313,7 +313,7 @@
   // coming in there is CLEAR of a window height of scroll with no words on screen at all: the planet rolls and swings
   // to B's side, B's colour opens as a circle out of the planet, and the km figure sits huge beside it. Every gap is
   // made at least that long (B's lead-in grows); nothing else moves.
-  var CLEAR = 0.3;   // grade round 2 (26 Nov): was 0.45; both Gemini grades called the empty hand-offs dead scroll
+  var CLEAR = 0.3;   // was 0.45: the empty hand-offs read as dead scroll
   var HERO_SINK = 0.28;  // wide: the name and his face have sunk (heroExit) after this much scroll
   var HERO_SINK_T = 0.11; // tall and phone
   function fitGaps() {
@@ -1403,7 +1403,7 @@
       } else { c.className = 'kb-fix'; c.textContent = k === '.' ? '.' : ' km'; }
       kmBig.appendChild(c);
     });
-    // grade round 1 (26 Nov): the calm screen is a chapter card, not dead air: under the km figure, the next stop's
+    // the calm screen is a chapter card, not dead air: under the km figure, the next stop's
     // name wipes in (left to right) as the figure lands in its big place
     kmNext = document.createElement('span'); kmNext.className = 'kb-next';
     kmBig.appendChild(kmNext);
@@ -1516,8 +1516,8 @@
   var RUN = {
     start: 'Scroll to run. This page is 42.195 km long.',
     run: 'of 42.195 km',
-    half: 'Halfway. My longest race so far.',
-    finish: 'The finish. My first full marathon is in December.'
+    half: 'Halfway. 21 km to go.',
+    finish: 'The finish. I ran my first full marathon in December 2026.'
   };
   var kmShown = '', capShown = '';
   function hudKm() {
@@ -1656,7 +1656,7 @@
   // and scrollTo() mid-swipe (a jump and a stall each time). A height-only change that small is the browser bar:
   // keep the layout (the 3D canvas and the wipe already reach 140-160 px further down for this) and only re-lay
   // out for a real change: a new width (rotation) or a bigger height change (keyboard, split view).
-  // Review fixes (Gemini, same day): growth is capped below the wipe canvas's 160 px overscan (the 3D canvas resizes
+  // growth is capped below the wipe canvas's 160 px overscan (the 3D canvas resizes
   // itself when it is outgrown), and a layout made while the bar was hidden (a reload or a back-navigation mid-page)
   // is redone once the window is back at the small viewport height (100svh, read from a hidden probe).
   var touchQ = matchMedia('(pointer: coarse)');
@@ -1918,6 +1918,18 @@
   });
   if (head) window.addEventListener('pointermove', function () { if (head.classList.contains('no-hover')) head.classList.remove('no-hover'); }, { passive: true });
   if (head) head.addEventListener('focusin', function () { head.classList.remove('is-hidden'); });
+  if (page) page.addEventListener('focusin', function (e) {
+    var control = e.target;
+    if (!control.matches('a:focus-visible, button:focus-visible')) return;
+    requestAnimationFrame(function () {
+      if (document.activeElement !== control) return;
+      var edge = Math.max(L.headB || 0, L.clipNow || 0) + 10;
+      var box = control.getBoundingClientRect();
+      if (box.top < edge || box.bottom > window.innerHeight - 10) {
+        window.scrollBy({ top: box.top - edge, behavior: 'instant' });
+      }
+    });
+  });
 
   // ---------- Quick view ----------
   var qv = $('#quick-view'), qvOpen = $('#qv-open'), qvClose = $('#qv-close');
@@ -2465,7 +2477,7 @@
   }
   start();
 
-  // grade round 1 (26 Nov): the video tiles lean towards the finger or pointer (a few degrees, sprung back on
+  // the video tiles lean towards the finger or pointer (a few degrees, sprung back on
   // release), so the work feels like objects, not flat thumbnails. Transform only, one write per frame per tile.
   (function tiltTiles() {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;

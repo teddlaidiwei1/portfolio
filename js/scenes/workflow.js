@@ -283,7 +283,7 @@
         });
         for (var sl = 0; sl < 4; sl++) pb.box(2.60, 0.07, 0.22, '#8e815e', 0, 0.12, -0.37 + sl * 0.25);
         pb.finish(pallet, 'Trying now pallet');
-        // Plain crates, no labels.
+        // Plain crates (22 Nov, Tedd: the Grok Bot / Muse labels are cut until those agents have made a reel).
         ['Crate one', 'Crate two'].forEach(function (label, i) {
           var g = new T.Group(); g.position.set(i ? 0.65 : -0.65, 0.19, 0); pallet.add(g);
           var b = bake(), w = 1.20, height = 1.22;

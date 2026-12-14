@@ -81,7 +81,27 @@
   var hudEl = $('#hud'), hudL = $('#hud-left'), hudR = $('#hud-right');
   var stills = $('#stills');
   var heroInner = $('.hero-inner'), heroFrame = $('.hero-frame');
-  var nameEl = $('.hero .name'), heroPlanet = $('.hero-planet');
+  var nameEl = $('.hero .name'), nameBase = $('.name-base'), nameFirst = $('.name-first'), nameLast = $('.name-last');
+  var headline = $('.headline'), heroBio = $('.hero .bio'), heroBtn = $('.hero-actions') || $('.hero-button'), heroFigs = $('.hero-figs');
+  var nameChars = $$('.hero .name .ch');
+  var heroWork = $('.hero-work');
+  // r13 pass B: the lowest of the hero's words: the work strip when it shows, else the buttons
+  function heroLow() { return heroWork && heroWork.offsetParent !== null && root.getAttribute('data-strip') !== 'off' ? heroWork : heroBtn; }
+  // the strip's height: wide, the room between the buttons and the name's cap line (0.71 of the height); tall, a
+  // fixed share of the height; phone, none (no room above the name for both the strip and his face)
+  function sizeStrip() {
+    if (!heroWork) return;
+    var H = L.H, h = 0;
+    root.setAttribute('data-strip', 'on');
+    if (L.mode === 'phone') h = 0;
+    else if (L.mode === 'wide') {
+      setVar('--strip-h', '100px');
+      var b = heroRect(heroBtn), gTop = parseFloat(getComputedStyle(heroWork).marginTop) || 24;
+      h = b ? Math.floor(Math.min(H * 0.2, H * 0.71 - clamp(L.W * 0.012, 12, 28) - (b.y + b.h + gTop))) : 0;
+    } else h = Math.round(clamp(H * 0.09, 72, 120));
+    if (h < 64) { root.setAttribute('data-strip', 'off'); return; }
+    setVar('--strip-h', px(h));
+  }
 
   // P6: the old orange Meta ads section is gone; Before We Grow Up takes its orange (it was light blue, like tinyworld)
   // r13 pass B: one accent colour. Yellow is Tedd's own ground (hero, About) and the one accent everywhere else; the
@@ -130,8 +150,10 @@
                         // can be about 0.4 of the window height tall beside it)
   var BAND_TALL = 0.24, BAND_PHONE = 0.22; // tall and phone: the planet's band (HUD + stage), share of the height (P5: was 0.30 / 0.28)
   var HERO_MOVE = 0.3;  // window heights of scroll for the planet to move from the hero into the band (tall, phone)
-  // The zoomed-out planet's diameter and centre relative to the stage height.
-  var CAL = { a: 0.627, b: 0.637 };
+  // How world.js draws the zoomed-out planet in a stage, measured live (see calibrate()):
+  // a = disc diameter / stage height, b = disc centre / stage height, kt / kb = the 3D's top and bottom
+  // (WORLD.bounds(): YOU on top, the disc below) from the disc centre, in disc diameters.
+  var CAL = { a: 0.627, b: 0.637, kt: 0.972, kb: 0.5 };
   function setVar(name, v) { root.style.setProperty(name, v); }
   function px(n) { return Math.round(n) + 'px'; }
 
@@ -152,7 +174,7 @@
     L.zoneTop = zoneTop;
     L.colComp = L.zoneComp.x - L.gap - L.gl;
     // r13 pass B: the planet MOVES from section to section instead of standing in the same right third every time
-    // (keep the 3D big). Each work section has its own stage: right, left, low on the right, small on the
+    // (Tedd: keep the 3D big). Each work section has its own stage: right, left, low on the right, small on the
     // left, the companion, and big for Contact; the text and the work take the other side, never under the 3D.
     // Between two sections whose stages are on opposite sides the planet travels through the middle of the window,
     // big, while no text is on screen (see measure: the gap between the two texts is made a screen and a half).
@@ -192,7 +214,7 @@
     secs.forEach(function (s) { s.dives = mode !== 'phone' && (s.stop === 'tinyworld' || s.stop === 'films' || s.stop === 'workflow'); });
     var gl = clamp(Wd * 0.016, 16, 40), gr = gl, gt = clamp(H * 0.014, 10, 24), gb = clamp(H * 0.018, 12, 32), gap = clamp(Wd * 0.016, 16, 40);
     setVar('--gl', px(gl)); setVar('--gr', px(gr)); setVar('--gt', px(gt)); setVar('--gb', px(gb)); setVar('--gap', px(gap));
-    L = { mode: mode, W: Wd, H: H, gl: gl, gr: gr, gt: gt, gb: gb, gap: gap, zoneHero: null };
+    L = { mode: mode, W: Wd, H: H, gl: gl, gr: gr, gt: gt, gb: gb, gap: gap, name: L.name, zoneHero: null, stageHero: null };
 
     var headB = head ? head.offsetHeight : 0;
     var hudH = Math.max(hudL ? hudL.offsetHeight : 0, hudR ? hudR.offsetHeight : 0);
@@ -214,7 +236,7 @@
       // P6: the drive-in section follows the hero: its field must reach above the window's top when its heading is at
       // the reading line (with 0.03 of the height it left a strip of the hero's yellow over it)
       setVar('--lead-first', px(headB + clamp(H * 0.04, 16, 48) + H * 0.03));
-      // Hold the introduction while the planet starts its transition.
+      // r13 pass D: pinned while the name and his face sink (heroExit), then the words scroll away like a page
       L.heroHold = Math.round(H * HERO_SINK);
       setVar('--hero-hold', px(L.heroHold));
       L.anchorTop = headB + clamp(H * 0.04, 16, 48);
@@ -222,36 +244,15 @@
       setVar('--anchor-top', px(L.anchorTop));
       setVar('--view-h', px(L.viewH));
       setVar('--clip-top', '0px');
-      setVar('--hero-top', px(headB + clamp(H * 0.025, 12, 32)));
+      setVar('--hero-top', px(Math.max(gt + 24, H * 0.085)));
+      // hero: the headline sets the text width (two lines, the break is in the markup)
+      headline.style.setProperty('--h-fit', '');
+      headline.style.width = 'max-content';
+      var hw = headline.offsetWidth;
+      headline.style.width = '';
+      setVar('--hero-w', px(Math.min(Wd * 0.5, Math.max(hw + 8, Math.min(colW, 26 * (parseFloat(getComputedStyle(heroBio).fontSize) || 20))))));
       // tinyworld: four reels in one row across its half of the screen
       setVar('--reel-h', px(Math.min(L.viewH * 0.62, ((L.colTw - 3 * gap) / 4) * 16 / 9)));
-      root.setAttribute('data-reel-title', 'below');
-    } else if (mode === 'phone') {
-      // r17 mobile pass (10 Dec): the run bar. On a phone the band was a 266-300 px strip in which the planet filled
-      // about 2% of the screen. Now the planet keeps its size in one fixed top-right badge (the stage under the
-      // HUD was clamp(H*0.16, 112, 150) px tall, so the disc is the same), the km readout sits beside it, and the
-      // work gets the rest of every scrolled screen. The calm hand-off screens still grow it big.
-      var stageH = Math.round(clamp(H * 0.16, 112, 150)), stageW = Math.round(stageH * 1.5);
-      var zoneP = { x: Wd - gr - stageW, y: gt, w: stageW, h: stageH };
-      L.zoneBand = zoneP;
-      L.bandZones = { films: zoneP, tinyworld: zoneP, workflow: zoneP, bwgu: zoneP, about: zoneP, contact: zoneP };
-      secs.forEach(function (s) { s.el.style.removeProperty('--col-w'); s.el.style.removeProperty('--col-x'); s.el.style.removeProperty('--lead'); s.el.style.removeProperty('--lead-first'); });
-      L.clipTop = gt + stageH + 4;
-      L.viewH = H - L.clipTop;
-      L.colW = Wd - gl - gr;
-      setVar('--col-w', px(L.colW));
-      setVar('--lead', px(L.viewH * LEAD_TALL));
-      setVar('--lead-first', px(L.viewH * 0.5));
-      setVar('--clip-top', px(L.clipTop));
-      L.anchorTop = L.clipTop + 16;
-      setVar('--anchor-top', px(L.anchorTop));
-      setVar('--view-h', px(L.viewH));
-      // the header is one row on a phone; the status line hangs under it on the first screen only
-      var statusEl = head ? $('.status', head) : null, statusH = statusEl ? statusEl.offsetHeight : 0;
-      setVar('--hero-top', px(headB + statusH + clamp(H * 0.016, 12, 28)));
-      root.style.removeProperty('--step-mega');
-      setVar('--step-mega', px(Math.min(Wd * 0.27, (H - L.clipTop) * 0.3, 260)));
-      setVar('--reel-h', px(L.viewH * 0.74));
       root.setAttribute('data-reel-title', 'below');
     } else {
       // (P5: never so short that the planet's stage, under the HUD, drops below its 80 px floor: a 360x640 phone)
@@ -279,6 +280,7 @@
       L.anchorTop = L.clipTop + 48;
       setVar('--anchor-top', px(L.anchorTop));
       setVar('--view-h', px(L.viewH));
+      setVar('--hero-w', '100%');
       setVar('--hero-top', px(headB + clamp(H * 0.016, 12, 28)));
       root.style.removeProperty('--step-mega');
       setVar('--step-mega', px(Math.min(Wd * 0.27, (H - L.clipTop) * 0.3, 260)));
@@ -288,8 +290,10 @@
     L.heroMove = H * HERO_MOVE;
     fitHeads();
     sizeWork();
-    fitHero();
-    fitContactEnd();
+    sizeStrip();
+    nameLayout();
+    heroZone();
+    heroWords();
     sizeKm();
     measure();
     fitGaps();
@@ -309,21 +313,15 @@
   // coming in there is CLEAR of a window height of scroll with no words on screen at all: the planet rolls and swings
   // to B's side, B's colour opens as a circle out of the planet, and the km figure sits huge beside it. Every gap is
   // made at least that long (B's lead-in grows); nothing else moves.
-  var CLEAR = 0.3;   // was 0.45; the empty hand-offs read as dead scroll
-  // r17 mobile pass, fix round (10 Dec): on a phone the text panel is most of the window now (the run bar is a small
-  // badge), so every hand-off already scrolls a near-full screen of empty field before the calm screen even starts.
-  // The calm screen itself is half as long there (one short beat): the planet still grows big with the km figure
-  // and "Next stop", just over less scroll. The start line (hero) keeps its own length.
-  var CLEAR_PHONE = 0.15;
-  function clearOf() { return L.mode === 'phone' ? CLEAR_PHONE : CLEAR; }
-  var HERO_SINK = 0.28;  // wide: how long the introduction stays pinned
+  var CLEAR = 0.3;   // grade round 2 (26 Nov): was 0.45; both Gemini grades called the empty hand-offs dead scroll
+  var HERO_SINK = 0.28;  // wide: the name and his face have sunk (heroExit) after this much scroll
   var HERO_SINK_T = 0.11; // tall and phone
   function fitGaps() {
     var H = L.H, wide = L.mode === 'wide', extra = [], any = false;
     for (var i = 1; i < N; i++) {
       var A = secs[i - 1], B = secs[i], need, gap;
       if (i === 1) { need = H * (1 + CLEAR) + (wide ? L.heroHold : 0) + H * 0.05; gap = B.top - L.heroInk; }
-      else { need = (wide ? H : H - L.clipTop) + H * clearOf(); gap = B.top - A.ink; }
+      else { need = (wide ? H : H - L.clipTop) + H * CLEAR; gap = B.top - A.ink; }
       extra[i] = Math.max(0, Math.ceil(need - gap));
       if (extra[i] > 0) any = true;
     }
@@ -335,11 +333,22 @@
     }
     measure();
   }
+  // the hero's words (headline, bio, buttons, the work strip): their lowest line and their right edge, in hero
+  // coordinates (wide: the pinned frame's own; tall and phone: the page's)
+  function heroWords() {
+    var b = 0, r = 0;
+    [headline, heroBio, heroBtn, heroFigs, heroLow() === heroWork ? heroWork : null].forEach(function (el) {
+      var q = el && el.offsetParent !== null ? heroRect(el) : null;
+      if (q && q.h > 0) { b = Math.max(b, q.y + q.h); r = Math.max(r, q.x + q.w); }
+    });
+    L.heroInk = b || L.H * 0.5; L.heroRight = r || L.W * 0.5;
+  }
+
   // ---------- P5: every section's h2 is its headline, two lines at most ----------
   // Head size first; only a heading that would take a third line at this width steps down (4% at a time, never
-  // below 62% of head size).
+  // below 62% of head size). The hero headline follows the same rule.
   function fitHeads() {
-    $$('.poster-h').forEach(function (h) {
+    $$('.poster-h, .hero .headline').forEach(function (h) {
       h.style.setProperty('--h-fit', '');
       var fs = parseFloat(getComputedStyle(h).fontSize) || 40, k = 1;
       var lines = function () { var lh = parseFloat(getComputedStyle(h).lineHeight) || fs * 0.95; return Math.round(h.offsetHeight / lh); };
@@ -349,7 +358,7 @@
     // the big figures: never wider than the column they stand in (a phone, a narrow tall pane)
     $$('.stat dt, .hero-fig dt').forEach(function (dt) {
       dt.style.fontSize = '';
-      var box = dt.closest('.col-in, .hero-fig'); if (!box) return;
+      var box = dt.closest('.col-in, .hero-inner'); if (!box) return;
       var room = box.getBoundingClientRect().right - dt.getBoundingClientRect().left - 2;
       fitTextWidth(dt, room, 'font-size');
     });
@@ -377,7 +386,7 @@
   // three fits its own column on one line. Phone keeps its normal two-line headlines.
   function workHead() {
     if (L.mode === 'phone') { root.style.removeProperty('--work-head'); L.workHead = 0; return; }
-    var heads = ['#ads-h', '#tw-h', '#week-one-h'].map(function (s) { return $(s); }).filter(Boolean);
+    var heads = ['#ads-h', '#tw-h', '#bw-h'].map(function (s) { return $(s); }).filter(Boolean);
     if (!heads.length) return;
     setVar('--work-head', 'calc(var(--step-head) * 0.72)');
     var cap = parseFloat(getComputedStyle(heads[0]).fontSize) || 60, fs = cap;
@@ -398,6 +407,8 @@
     var top = wide ? L.anchorTop : L.clipTop + 48, room = H - top - L.gb;
     workHead();
     ['--adf-h', '--ads-h', '--reel-h', '--bw-h', '--about-h'].forEach(function (v) { if (!wide) root.style.removeProperty(v); });
+    var pl = $('.pipeline');
+    if (pl) pl.classList.remove('pipeline--2x2');
     if (!wide) {
       setVar('--bw-h', px(vh * 0.5));
       setVar('--about-h', px(vh * (L.mode === 'phone' ? 0.55 : 0.5)));
@@ -425,16 +436,22 @@
     }
     // tinyworld: a wall of the four reel covers across the whole width, as tall as that allows, shortened only if a
     // reel and its title would not fit a screen
-    // r17 reorder: tinyworld shows one featured reel (the other three moved under How I make a reel); it takes up to
-    // half the column, shortened only if the reel and its title would not fit a screen. The size is set on the list
-    // itself so the three reels further down keep the root size from layout().
-    var reelsEl = $('.reels--feature');
+    var reelsEl = $('.reels');
     col = colW('tinyworld');
     if (reelsEl) {
+      var rg = parseFloat(getComputedStyle(reelsEl).columnGap) || L.gap;
       reelsEl.classList.remove('reels--small');
-      var rt = $('.reel-t', reelsEl), rtH = rt ? rt.offsetHeight + 12 : 60;
-      var reelH = Math.floor(Math.min(room - rtH, col * 0.5 * 16 / 9));
-      reelsEl.style.setProperty('--reel-h', px(reelH));
+      var reelH = Math.floor((col - 3 * rg) / 4 * 16 / 9);
+      setVar('--reel-h', px(reelH));
+      var rt = $('.reel-t'), rtH = rt ? rt.offsetHeight + 12 : 60;
+      reelH = Math.floor(Math.min(reelH, room - rtH));
+      setVar('--reel-h', px(reelH));
+    }
+    // the AI pipeline: four columns when every step word fits its column at head size, else two by two
+    if (pl) {
+      var cw = (pl.clientWidth - 3 * L.gap) / 4;
+      var tooWide = $$('.pl-w', pl).some(function (w) { return inkWidth(w) > cw - 4; });
+      if (tooWide) pl.classList.add('pipeline--2x2');
     }
     // Before We Grow Up: the Instagram picture across the whole width, shortened only to fit a screen
     col = colW('bwgu');
@@ -446,52 +463,230 @@
   }
 
   // ---------- P5: his photo in the hero ----------
-  function inkWidth(el) { var r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect().width; }
+  // tedd-cut.png is a cut-out bust. His face (the skin from under the fringe to the chin) is this share of the
+  // picture, measured from the file; the overlap test uses the same numbers.
+  var FACE = { x0: 0.29, x1: 0.70, y0: 0.24, y1: 0.50 }, PHOTO_R = 741 / 632;
+  var photoEl = $('.hero-photo');
+  // Wide: he stands in the right half of the first screen, bottom on the window's bottom, 0.62 of its height,
+  // behind his name (the name is drawn over his chest), the planet beside him on the right.
+  // Tall and phone: the same, in the room between the buttons and the name (his face at least 96 px wide on a
+  // phone); the picture ends at the name's baseline, so he stands behind it.
+  function heroPhoto(atEdge) {
+    L.photo = null;
+    if (!photoEl || !L.name) return;
+    var Wd = L.W, H = L.H, g = clamp(Wd * 0.012, 12, 28), pw, ph, x, y, boxH;
+    if (L.mode === 'wide') {
+      ph = Math.round(H * 0.62); pw = Math.round(ph / PHOTO_R);
+      // placement C (chosen from three, see the P5 report): his left edge just right of the window's middle, so
+      // his face sits beside the stats and the eye goes headline, face, stats, button; the planet stands at the
+      // right beside him, out of the reading line
+      x = atEdge ? Wd - L.gr - pw : Math.min(Math.round(Wd * 0.52), Wd - L.gr - pw); y = H - ph; boxH = ph;
+    } else {
+      var tb = heroRect(heroLow()), textB = tb ? tb.y + tb.h : H * 0.5;
+      pw = L.mode === 'phone' ? clamp(Wd * 0.64, 236, 270) : Math.min(Wd * 0.42, H * 0.36 / PHOTO_R);
+      var room = (L.name.capTop - g) - (textB + g);
+      pw = Math.min(pw, room / ((FACE.y1 - FACE.y0) * PHOTO_R));
+      ph = pw * PHOTO_R;
+      x = Wd - L.gr - pw;
+      y = L.name.capTop - g - FACE.y1 * ph;
+      boxH = L.name.capTop + L.name.capH + L.name.fs * 0.04 - y;
+    }
+    L.photo = { edge: !!atEdge, x: x, y: y, w: pw, h: ph, boxH: boxH, face: { x: x + FACE.x0 * pw, y: y + FACE.y0 * ph, w: (FACE.x1 - FACE.x0) * pw, h: (FACE.y1 - FACE.y0) * ph } };
+    photoEl.style.setProperty('--hp-w', px(pw)); photoEl.style.setProperty('--hp-h', px(boxH));
+    photoEl.style.setProperty('--hp-x', px(x)); photoEl.style.setProperty('--hp-y', px(y));
+  }
 
-  // The introduction lays out first. The canvas uses its own reserved space beside or below it.
+  // ---------- the hero name: one line across the bottom (wide) or TEDD over LAI (tall, phone) ----------
+  // Its size comes from the window (min(19vw, 36svh) wide; about 27vw stacked), and it is placed so its cap tops
+  // sit at 0.70 of the window height. The planet then stands on it (heroZone).
+  var capRatio = 0;
+  function measureCap() {
+    try {
+      var c = document.createElement('canvas').getContext('2d');
+      c.font = '900 100px Archivo';
+      var m = c.measureText('TEDLAI');
+      if (m.actualBoundingBoxAscent > 40 && m.actualBoundingBoxAscent < 90) return m.actualBoundingBoxAscent / 100;
+    } catch (e) { /* use the usual cap height */ }
+    return 0.72;
+  }
+  function inkWidth(el) { var r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect().width; }
+  function nameLayout() {
+    if (!nameEl) return;
+    var wide = L.mode === 'wide', Wd = L.W, H = L.H;
+    if (!capRatio || (document.fonts && document.fonts.status === 'loaded')) capRatio = measureCap();
+    // (pass 3: measured with every letter in its place; paintChrome sinks them again)
+    nameChars.forEach(function (c) { c.style.translate = ''; c._mtranslate = ''; });
+    nameEl._o = null; if (photoEl) photoEl._o = null;
+    nameEl.style.setProperty('--name-size', '100px');
+    // round 4: TEDD LAI on one line at every shape (stacked, the two words read as two things with a hole between)
+    var w100 = inkWidth(nameEl);
+    var room = Wd - L.gl - L.gr;
+    var fs = wide ? Math.min(Wd * 0.19, H * 0.36, room * 0.985 / Math.max(1, w100) * 100)
+                  : Math.min(H * 0.2, room * 0.985 / Math.max(1, w100) * 100);
+    // P5: wide, the cap line is at 0.71 of the height, or lower if the hero's words (now three figures) reach
+    // further down; then the name gets smaller so it still ends above the window's bottom margin
+    var capWide = Math.round(H * 0.71);
+    if (wide) {
+      var tbw = heroRect(heroLow()), gw = clamp(Wd * 0.012, 12, 28);
+      if (tbw) capWide = Math.max(capWide, Math.round(tbw.y + tbw.h + gw));
+      fs = Math.min(fs, (H - L.gb - capWide) / (capRatio || 0.72));
+    }
+    fs = Math.floor(fs);
+    nameEl.style.setProperty('--name-size', fs + 'px');
+    setVar('--display', fs + 'px');   // r13 pass B: the one display size (the name, 30+, 800,000+, Let's talk.)
+    setVar('--name-top', '0px');
+    var nr = nameEl.getBoundingClientRect(), br = nameBase.getBoundingClientRect();
+    var baseOff = br.top - nr.top, capH = capRatio * fs;
+    // pass 3: the name is masked a hair under its baseline, so a sinking letter disappears into the line
+    nameEl.style.setProperty('--name-cut', (nameEl.offsetHeight - baseOff - 1).toFixed(1) + 'px');
+    // (P5: 0.71 on wide, so his face, which ends at 0.69 of the height, stays clear of the letters)
+    var capTop = wide ? capWide : Math.round(H * 0.70);
+    if (!wide) {
+      // tall and phone: the words first (headline, bio, button, all above the fold), the name along the bottom of
+      // the first screen, the planet standing on it in the room between
+      setVar('--bio-gap', '0px');
+      var tb = heroRect(heroLow()), textB = tb ? tb.y + tb.h : H * 0.5;
+      var nameH = nameEl.offsetHeight;
+      // at least the room the smallest planet needs to stand on it (a short phone may push the name below the fold)
+      var roomMin = 1.5 * Wd * 0.3 + 2 * clamp(Wd * 0.012, 12, 28);
+      capTop = Math.round(Math.max(textB + Math.max(H * 0.12, roomMin), H - L.gb - nameH) + (baseOff - capH));
+    }
+    var top = capTop - (baseOff - capH);
+    setVar('--name-top', px(top));
+    // hero coordinates: from the hero section's top (the page's top), the same as the window's at scroll 0
+    L.name = { fs: fs, capH: capH, capTop: capTop, top: top, bottom: top + nameEl.offsetHeight };
+    setVar('--name-bottom', px(L.name.bottom));
+    // the letters, each with the cap top of its own line
+    var first = null;
+    L.name.chars = nameChars.map(function (c) {
+      var r = c.getBoundingClientRect();
+      if (first === null) first = r.top;
+      return { x0: r.left, x1: r.right, cap: capTop + (r.top - first) };
+    });
+    heroPhoto();
+  }
+
+  // ---------- the hero's stage: the planet stands on the name ----------
+  // The biggest planet (up to 0.48 of the height wide, 0.66 of the width stacked) whose 3D, as world.js draws it
+  // (CAL), touches no text but the name, covers the top of at most two letters by at most 20% of their cap
+  // height (aimed at 12%), keeps the stage clear of every filled control, and stays near 0.60 of the width.
+  // a hero element's box in hero coordinates (the sticky frame's own top in the wide layout)
+  function heroRect(el) {
+    if (!el) return null;
+    var r = el.getBoundingClientRect();
+    var ref = (L.mode === 'wide' && heroFrame && heroFrame.contains(el)) ? heroFrame.getBoundingClientRect().top : secs[0].el.getBoundingClientRect().top;
+    return { x: r.left, y: r.top - ref, w: r.width, h: r.height };
+  }
+  function hits(a, b, g) { return a.x < b.x + b.w + g && b.x < a.x + a.w + g && a.y < b.y + b.h + g && b.y < a.y + a.h + g; }
+  function heroZone() {
+    // P5: first with him beside the stats and the planet at the right; if the planet cannot stand on the name
+    // there, with him at the right edge and the planet on the name to his left
+    fitHero();
+    if (L.heroFitOk === false && L.mode === 'wide' && L.photo && !L.photo.edge) { heroPhoto(true); fitHero(); }
+  }
   function fitHero() {
-    var wide = L.mode === 'wide';
-    if (L.mode === 'phone') { fitHeroPhone(); return; }
-    var frame = (wide ? heroFrame : secs[0].el).getBoundingClientRect();
-    var text = heroInner.getBoundingClientRect(), planet = heroPlanet.getBoundingClientRect();
-    L.heroInk = text.bottom - frame.top;
-    L.heroRight = text.right;
-    L.zoneHero = { x: planet.left, y: planet.top - frame.top, w: planet.width, h: planet.height };
+    if (!L.name || !nameChars.length) return;
+    var Wd = L.W, H = L.H, wide = L.mode === 'wide';
+    var g = clamp(Wd * 0.012, 12, 28);
+    var text = [heroRect(headline), heroRect(heroBtn), heroRect(heroBio), heroRect(heroFigs), heroLow() === heroWork ? heroRect(heroWork) : null].filter(Boolean);
+    // the header's own words (its background is see-through while the hero is up); the Quick view button is filled
+    var hd = head ? { x: Wd - head.offsetWidth, y: 0, w: head.offsetWidth, h: L.headB } : null;
+    var solid = $$('.hero-actions .button').map(heroRect), qv = $('#qv-open');
+    if (qv) { var qr = qv.getBoundingClientRect(); solid.push({ x: qr.left, y: qr.top - (head ? head.getBoundingClientRect().top : 0), w: qr.width, h: qr.height }); }
+    if (wide && head) text.push(hd);
+    else if (head) text.push({ x: 0, y: 0, w: Wd, h: L.headB });
+    // wide: the run readout sits in the window's corner under the header while the hero is up
+    if (wide && hudR) text.push({ x: Wd - L.gr - hudR.offsetWidth, y: L.headB + L.hudGap, w: hudR.offsetWidth, h: hudR.offsetHeight });
+    // P5: his face is kept clear of the 3D too (the planet may stand in front of his shoulder, never his face)
+    // (a wider berth sideways: the planet's drawn box grows and shrinks a little as its clouds drift)
+    // (round 8: wider on tall and phone: with the shorter hero the planet stands bigger beside him, and a drifting
+    // cloud reached 5 px into his face box at 958x1265)
+    if (L.photo) { var fcw = Wd * (wide ? 0.03 : 0.05); text.push({ x: L.photo.face.x - fcw, y: L.photo.face.y, w: L.photo.face.w + 2 * fcw, h: L.photo.face.h }); }
+    text = text.filter(Boolean);
+    var capTop = L.name.capTop, capH = L.name.capH;
+    var chars = L.name.chars;
+    var pref = wide ? (L.photo && !L.photo.edge ? Wd * 0.84 : Wd * 0.6) : Wd / 2;
+    var Dmax = wide ? H * 0.48 : Wd * 0.66, Dmin = wide ? H * 0.22 : Wd * 0.3, Dstep = Math.max(2, H * 0.004);
+    var cxStep = Math.max(2, Wd * 0.004);
+    // how deep the planet sits on the letters, in cap heights: 8% first, never more than about 10% (round 4)
+    // (planned a little shallower than that: world.js draws the disc a few % of a cap lower than CAL predicts)
+    var deltas = [0.04, 0.03, 0.06, 0.02];
+    var best = null;
+    for (var D = Dmax; D >= Dmin && !best; D -= Dstep) {
+      var lo = L.gl + D * 0.65, hi = Wd - L.gr - D * 0.65;
+      if (lo > hi) continue;
+      for (var di = 0; di < deltas.length && !best; di++) {
+        for (var k = 0; !best; k++) {
+          var off = Math.ceil(k / 2) * cxStep * (k % 2 ? 1 : -1), cx = pref + off;
+          if (Math.abs(off) > Wd * 0.2) break;
+          if (cx < lo || cx > hi) continue;
+          var cy = capTop + deltas[di] * capH - D / 2;
+          if (cy + CAL.kb * D > capTop + 0.11 * capH) continue;
+          var B = { x: cx - D / 2, y: cy - CAL.kt * D, w: D, h: (CAL.kt + CAL.kb) * D };
+          if (B.y < 2) continue;
+          // letters touched: at least one as planned, and still no more than two if world.js draws the disc a
+          // few pixels bigger or lower than planned (its spring, its own rounding)
+          var n = 0, nWide = 0, rW = D / 2 + 6;
+          for (var c = 0; c < chars.length; c++) {
+            var ch = chars[c], cap = ch.cap, x = clamp(cx, ch.x0, ch.x1), dx = Math.abs(x - cx);
+            if (dx < D / 2 && cy + Math.sqrt(D * D / 4 - dx * dx) > cap + 1) n++;
+            if (dx < rW && cy + 4 + Math.sqrt(rW * rW - dx * dx) - 6 > cap) nWide++;
+          }
+          if (n < 1 || nWide > 2) continue;
+          var bad = false;
+          for (var t = 0; t < text.length && !bad; t++) if (hits(B, text[t], g)) bad = true;
+          if (bad) continue;
+          var sh = D / CAL.a, sy = cy - CAL.b * sh;
+          if (sy < 0 || sy + sh > H) continue;
+          var ws = [1.32 * D, 1.27 * D];
+          for (var wi = 0; wi < ws.length && !best; wi++) {
+            var sw = ws[wi], sx = cx - sw / 2;
+            if (sx < 0 || sx + sw > Wd) continue;
+            var S0 = { x: sx, y: sy, w: sw, h: sh }, ok = true;
+            for (var q = 0; q < solid.length && ok; q++) if (solid[q] && hits(S0, solid[q], 2)) ok = false;
+            if (ok) best = { x: Math.round(sx), y: Math.round(sy), w: Math.round(sw), h: Math.round(sh), D: D, cx: cx, delta: deltas[di] };
+          }
+        }
+      }
+    }
+    L.heroFitOk = !!best;
+    if (!best) {
+      // no room for the planet on the name (an odd window): the space between the text and the name
+      var top = wide ? L.headB + 4 : (text[1] ? text[1].y + text[1].h + g : L.headB);
+      var bot = capTop - g;
+      best = wide ? { x: Math.round(Wd * 0.5), y: Math.round(top), w: Math.round(Wd * 0.5 - L.gr), h: Math.round(Math.max(120, bot - top)) }
+                  : { x: L.gl, y: Math.round(top), w: Wd - L.gl - L.gr, h: Math.round(Math.max(120, bot - top)) };
+      // (P5) and never over his face: the part of that space to the side of it with more room
+      var fc = L.photo && L.photo.face;
+      if (fc && hits(best, fc, g)) {
+        var lw = fc.x - g - best.x, rw = best.x + best.w - (fc.x + fc.w + g);
+        if (lw >= rw) best.w = Math.max(60, Math.round(lw)); else { best.x = Math.round(fc.x + fc.w + g); best.w = Math.max(60, Math.round(rw)); }
+        if (!wide && best.y + best.h > fc.y - g && Math.max(lw, rw) < 100) best.h = Math.max(60, Math.round(fc.y - g - best.y));
+      }
+    }
+    L.heroFit = best;
+    L.zoneHero = { x: best.x, y: best.y, w: best.w, h: best.h };
+    L.stageHero = L.zoneHero;
   }
-  // r17 mobile pass: on a phone the Contact column ends with just enough room that, at the very bottom of the page,
-  // "Let's talk." stands at the reading line (--anchor-top) with the footer's name kept apart at the bottom of the
-  // window, and a jump to Contact lands on it like every other heading
-  function fitContactEnd() {
-    var col = $('.sec--contact .col'), h = $('#contact-h');
-    if (!col || !h) return;
-    col.style.removeProperty('padding-bottom');
-    if (L.mode !== 'phone') return;
-    var d = document.documentElement.scrollHeight - docRect(h).top, extra = Math.round(L.H - L.anchorTop - d);
-    if (extra > 0) col.style.paddingBottom = px((parseFloat(getComputedStyle(col).paddingBottom) || 0) + extra);
-  }
-  // r17 mobile pass: the phone's first screen is one picture. The name, the role and the one filled button sit above
-  // it; the picture (his photo bottom-left, the planet big top-right) fills down to the fold; the availability line,
-  // the two quiet buttons and the two figures follow under it on the second screen (CSS reorders them, no DOM change).
-  function fitHeroPhone() {
-    var sec = secs[0].el, frame = sec.getBoundingClientRect();
-    var btn = $('.hero-actions .button:not(.button--quiet)'), figs = $('.hero-figs'), art = $('.hero-art');
-    var gapA = clamp(L.H * 0.02, 12, 20);
-    var btnB = btn ? btn.getBoundingClientRect().bottom - frame.top : L.H * 0.35;
-    var artH = Math.max(240, Math.round(L.H - (btnB + gapA) - L.gb));
-    setVar('--hero-art-gap', px(gapA));
-    setVar('--hero-art-h', px(artH));
-    // his photo: 0.66 of the column, so his face is about 96 px wide at 390; the planet's stage is as tall as fits
-    // with the disc (its bottom at 0.95 of the stage) kept above the photo
-    var colw = L.W - L.gl - L.gr, phw = Math.round(colw * 0.66), phh = Math.round(phw * 741 / 632);
-    setVar('--hero-photo-w', px(phw));
-    var pw = Math.round(colw * 0.7), ph = Math.round(Math.min(artH * 0.6, pw * 1.3, (artH - phh - 6) / 0.95));
-    setVar('--hero-planet-w', px(pw));
-    setVar('--hero-planet-h', px(ph));
-    var planet = heroPlanet.getBoundingClientRect();
-    frame = sec.getBoundingClientRect();
-    L.heroInk = figs ? figs.getBoundingClientRect().bottom - frame.top : (art ? art.getBoundingClientRect().bottom - frame.top : L.H);
-    L.heroRight = L.W - L.gr;
-    L.zoneHero = { x: planet.left, y: planet.top - frame.top, w: planet.width, h: planet.height };
+
+  // world.js may draw the planet a little differently from what CAL says (it is still being worked on): once the
+  // hero has settled, read the real disc and 3D box and fit the hero again if they differ.
+  var introDone = false, calT = 0;
+  window.addEventListener('world:intro-done', function () { setTimeout(function () { introDone = true; }, 600); });
+  window.addEventListener('world:ready', function () { setTimeout(function () { introDone = true; }, 4000); });
+  function calibrate() {
+    if (!introDone || !worldLive() || S.cur !== 0 || S.y > 2 || !L.zoneHero) return;
+    var d = call('discRect'), b = call('bounds');
+    if (!d || !b || !b.stage || !d.w) return;
+    var st = b.stage, mine = S.stage;
+    if (!mine || Math.abs(st.x - mine.x) > 1 || Math.abs(st.y - mine.y) > 1 || Math.abs(st.w - mine.w) > 1 || Math.abs(st.h - mine.h) > 1) return;
+    var cy = d.y + d.h / 2;
+    var nc = { a: d.h / st.h, b: (cy - st.y) / st.h, kt: Math.max(CAL.kt, (cy - b.y) / d.h), kb: Math.max(0.5, (b.y + b.h - cy) / d.h) };
+    var far = Math.abs(nc.a - CAL.a) / CAL.a > 0.015 || Math.abs(nc.b - CAL.b) > 0.01 || nc.kt - CAL.kt > 0.015 || nc.kb - CAL.kb > 0.01;
+    if (!far) return;
+    CAL = nc;
+    if (L.mode === 'wide') { zonesWide(); measure(); }
+    heroZone(); lastSent = {}; dirty = true;
   }
 
   // section positions in document coordinates, and the scroll ranges of each move between two sections
@@ -506,9 +701,8 @@
     // No text is pinned for the camera's sake any more (text first, 21 Nov): every section scrolls like a page.
     secs.forEach(function (s) {
       var r = docRect(s.col); s.top = r.top; s.bottom = r.bottom; s.secTop = docRect(s.el).top; s.textBottom = r.bottom - (parseFloat(getComputedStyle(s.col).paddingBottom) || 0);
-      // Include cards and notes that follow the main section within the same scene.
-      var ci = $('.col-in', s.el);
-      s.ink = ci && !ci.nextElementSibling ? Math.min(s.textBottom, docRect(ci).bottom) : s.textBottom;
+      // r13 pass D: the section's last line of words or work (the column can be taller than its content)
+      var ci = $('.col-in', s.el); s.ink = ci ? Math.min(s.textBottom, docRect(ci).bottom) : s.textBottom;
     });
     footTop = foot ? docRect(foot).top : 1e9;
     maxScroll = Math.max(0, document.documentElement.scrollHeight - H);
@@ -531,7 +725,7 @@
         // text column, so it waits for the text; its top and height (m0..m1) only ever move on the right, beside
         // the text, so they can move with the dive while text is still in view.
         if (A.stop === 'hero') {
-          // The start line: the introduction stays pinned (0..p0); then the
+          // r13 pass D, the start line: the name and his face sink while the words stay pinned (0..p0); then the
           // camera pushes in on the planet (p0..p1: it grows from its corner into the right half, the words scrolling
           // away on the left) and it starts to roll, the START arch passing over YOU as he runs; once the words have
           // gone (c0) the ink of the ads opens out of it, the km figure grows huge beside it, and as the ads heading
@@ -579,26 +773,15 @@
       tt.t1 = B.dives ? Math.min(Math.max(tt.en + 40, anchorY), tt.en + DS2) : tt.en;
       tt.g3 = tt.c1 + p * 0.45;
       if (i === 1) {
-        // The start line, tall and phone: the planet grows into the room the words leave as they scroll up
-        // (p0..p1), the run starts, and the planet settles into the
+        // the start line, tall and phone: the name and his face sink (0..p0), the planet grows out of its place
+        // on the name into the room the words leave as they scroll up (p0..p1), the run starts; it settles into the
         // band as B's words come in (c1..g3), then dives
         var hp0 = H * HERO_SINK_T, hg3 = B.top - H + p * 0.45;
         tt = { hero: true, p0: hp0, p1: hp0 + H * 0.4, c0: L.heroInk, c1: B.top - H, g3: hg3, t0: hp0, L: hp0 + H * 0.02, en: hg3 };
         tt.t1 = B.dives ? Math.min(Math.max(hg3 + 40, anchorY), hg3 + DS2) : hg3;
         tt.kmEnd = Math.max(tt.t1, anchorY);
-        if (L.mode === 'phone' && L.zoneHero) {
-          // r17 mobile pass, the start line on a phone: the planet scrolls with the picture until its stage reaches
-          // the top inset (pA), eases into the corner badge over 0.15 of a window (pA..p0: the run starts there, at
-          // 0.0 km), stays in the badge while the hero's second screen scrolls under the bar, grows big on the calm
-          // screen once those words have gone (c0), and settles back into the badge as the Meta ads heading comes in
-          var pA = Math.max(0, L.zoneHero.y - L.gt), pp0 = pA + H * 0.15;
-          var pc0 = Math.max(pp0 + 1, L.heroInk - L.clipTop);
-          tt = { hero: true, phone: true, pA: pA, p0: pp0, p1: pp0, c0: pc0, c1: Math.max(pc0 + 1, B.top - H), t0: pA, L: pp0 + H * 0.02 };
-          tt.g3 = tt.c1 + p * 0.45; tt.en = tt.g3; tt.t1 = tt.g3;
-          tt.kmEnd = Math.max(tt.t1, anchorY);
-        }
       }
-      tt.w0 = tt.c0 - H * 0.1; tt.w1 = Math.min(tt.c1 - H * 0.04, tt.c0 + H * (tt.hero ? CLEAR : clearOf()) * 0.6);
+      tt.w0 = tt.c0 - H * 0.1; tt.w1 = Math.min(tt.c1 - H * 0.04, tt.c0 + H * CLEAR * 0.6);
       tt.kb0 = tt.w1 - H * 0.04; tt.kb1 = Math.min(tt.c1, tt.w1 + H * 0.14);
       T[i] = tt;
     }
@@ -641,9 +824,6 @@
       big.push({ el: el, top: 0, h: 0, o: -1, live: !!el.closest('.col-in') }); // pinned text: read its real place each frame
     });
     big.forEach(function (b) { var r = docRect(b.el); b.top = r.top; b.h = r.h; });
-    // the hero photo is never shown sliced at the band's edge: it fades once the edge reaches the top of his hair (10% down)
-    var hp = $('.hero-photo');
-    if (hp) { var hr = docRect(hp); big.push({ el: hp, top: hr.top, h: hr.h, off: hr.h * 0.1, o: -1, live: true }); }
   }
 
   // ---------- the episode state from scroll ----------
@@ -654,8 +834,6 @@
     if (s.stop === 'hero') return L.zoneHero || L.zoneComp;
     return (L.zones && L.zones[s.stop]) || L.zoneComp;
   }
-  // r17 mobile pass: the phone's run bar rect, pushed down while the header is back on screen (L.bandOff, eased)
-  function barRect(z) { return { x: z.x, y: z.y + (L.bandOff || 0), w: z.w, h: z.h }; }
   function ramp(y, a, b) { if (a === undefined) return 1; if (b <= a) return y >= b ? 1 : 0; return clamp((y - a) / (b - a), 0, 1); }
   var S_riding = false;   // r13 pass C: the planet is riding a gap between two sections (the HUD steps aside)
   // r13 pass D: the words on screen during hand-off i, as boxes in the window: A's block above (down to its last line,
@@ -770,38 +948,6 @@
         fieldP[i] = rp;
         break;
       }
-      if (t.hero && t.phone) {
-        // r17 mobile pass: the start line on a phone (see measure). No push-in under the words: they sit on both
-        // sides of the picture now. Picture -> corner badge -> (calm screen: big, km figure) -> badge.
-        var badge = barRect(zoneOf(B));
-        // (never under the header while it is back on screen)
-        var shp = { x: L.zoneHero.x, y: Math.max(L.zoneHero.y - y, L.gt + (L.bandOff || 0)), w: L.zoneHero.w, h: L.zoneHero.h };
-        var lineP = y < t.p0 ? 0 : L.clipTop + (L.bandOff || 0);
-        var wp = handWords(1, y, lineP);
-        if (y < t.p0) {
-          var ep = smooth(ramp(y, t.pA, t.p0));
-          zone = red ? (ep < 0.5 ? shp : badge) : lerpRect(shp, badge, ep);
-        } else {
-          zone = badge;
-          var kqh = red ? 0 : smooth(ramp(y, t.c0, t.c0 + H * 0.4)) * (1 - smooth(ramp(y, t.c1, t.g3)));
-          if (kqh > 0.001) {
-            var topH = L.gt + (L.bandOff || 0), botH = Math.min(wp.gB - pad, H - L.gb), ghH = Math.max(60, botH - topH), kmH = Math.round(ghH * 0.3);
-            var bigH = { x: L.gl, y: topH + kmH, w: L.W - L.gl - L.gr, h: Math.max(80, ghH - kmH) };
-            zone = keepClear(lerpRect(badge, bigH, kqh), wp, pad);
-            kroom = { x: L.gl, y: topH, w: L.W - L.gl - L.gr, h: Math.max(0, zone.y - pad - topH) };
-            S_riding = kqh > 0.02;
-          }
-        }
-        direct = true; heroChain = y < t.p0; heroSnap = y < t.pA;
-        var rph = ramp(y, t.L, t.en);
-        from = 'hero'; to = B.stop; roll = rph; dive = 0; cur = rph >= 0.5 ? 1 : 0;
-        phase = rph < 1 ? 'roll' : 'arrived'; fieldP[1] = rph;
-        run = y > t.p0 && y < t.c1 ? 1 : 0;
-        heroP = clamp(y / Math.max(1, t.c0), 0, 1);
-        line = lineP;
-        words = wp;
-        break;
-      }
       if (t.hero) {
         // r13 pass D, the start line on tall and phone (see measure): the stage here is the planet's own rectangle
         // (no HUD block over it) until it reaches the band
@@ -810,8 +956,7 @@
         var topT = Math.max(wt.gT + pad, L.headB + 4), botT = Math.min(wt.gB - pad, H - L.gb), ghT = Math.max(60, botT - topT);
         // (the planet in the lower 0.6 of the room the words leave, the km figure above it)
         var bigT = { x: L.gl, y: topT + Math.round(ghT * 0.4), w: L.W - L.gl - L.gr, h: Math.round(ghT * 0.6) };
-        var startHero = L.zoneHero;
-        var sh = { x: startHero.x, y: startHero.y - y, w: startHero.w, h: startHero.h };
+        var sh = L.stageHero ? { x: L.stageHero.x, y: L.stageHero.y - y, w: L.stageHero.w, h: L.stageHero.h } : bandSt;
         var kpT = smooth(ramp(y, t.p0, t.p1)), k2T = smooth(ramp(y, t.c1, t.g3));
         zone = k2T > 0 ? lerpRect(bigT, bandSt, k2T) : lerpRect(sh, bigT, kpT);
         if (red) zone = y < t.c0 ? sh : bandSt;
@@ -844,29 +989,23 @@
         // iPad pass (fix 6), tall: on the calm screen the planet leaves the band and grows into the empty window
         // (the km figure above it, as on the start line), then settles back into the band as B's words come in.
         // Nothing else is on screen then: A's words have gone under the band, B's are still below the window.
-        // (phone: the grow is scaled to the shorter calm screen, in the same proportion as before (0.4 of a window for
-        // a 0.3 calm), so the planet is as big as it used to be when B's words come in and settles back the same way,
-        // clear of the km readout)
-        var kqE = L.mode === 'phone' ? t.c0 + Math.max(H * 0.08, Math.min(H * 0.4, (t.c1 - t.c0) * 4 / 3)) : t.c0 + H * 0.4;
-        var kq = red || t.c0 === undefined ? 0 : smooth(ramp(y, t.c0, kqE)) * (1 - smooth(ramp(y, t.c1, t.g3)));
+        var kq = red || t.c0 === undefined ? 0 : smooth(ramp(y, t.c0, t.c0 + H * 0.4)) * (1 - smooth(ramp(y, t.c1, t.g3)));
         if (kq > 0.001) {
-          var phoneQ = L.mode === 'phone', lineQ = L.clipTop + (phoneQ ? (L.bandOff || 0) : 0);
-          var wq = handWords(i, y, lineQ), hbq = L.hudH + L.hudGap;
-          var topQ = phoneQ ? L.gt + (L.bandOff || 0) : L.headB + 4, botQ = Math.min(wq.gB - pad, H - L.gb), ghQ = Math.max(60, botQ - topQ), kmQ = Math.round(ghQ * 0.3);
+          var wq = handWords(i, y, L.clipTop), hbq = L.hudH + L.hudGap;
+          var topQ = L.headB + 4, botQ = Math.min(wq.gB - pad, H - L.gb), ghQ = Math.max(60, botQ - topQ), kmQ = Math.round(ghQ * 0.3);
           var bigQ = { x: L.gl, y: topQ + kmQ, w: L.W - L.gl - L.gr, h: Math.max(80, ghQ - kmQ) };
-          var baseQ = phoneQ ? barRect(zone) : { x: zone.x, y: zone.y + hbq, w: zone.w, h: Math.max(80, zone.h - hbq) };
+          var baseQ = { x: zone.x, y: zone.y + hbq, w: zone.w, h: Math.max(80, zone.h - hbq) };
           zone = keepClear(lerpRect(baseQ, bigQ, kq), wq, pad);
-          direct = true; line = lineQ; words = wq;
+          direct = true; line = L.clipTop; words = wq;
           S_riding = kq > 0.02;
           kroom = { x: L.gl, y: topQ, w: L.W - L.gl - L.gr, h: Math.max(0, zone.y - pad - topQ) };
         }
       }
       break;
     }
-    // On tall screens the hero artwork scrolls with the page until the transition starts.
-    if (!wide && cur === 0 && !direct && L.zoneHero && !(T[1] && y >= T[1].t0)) {
-      zone = { x: L.zoneHero.x, y: L.zoneHero.y - y, w: L.zoneHero.w, h: L.zoneHero.h };
-      if (L.mode === 'phone') zone.y = Math.max(zone.y, Math.min(L.zoneHero.y, L.gt + (L.bandOff || 0)));
+    // tall and phone, before the start line has begun: the planet stands on the name and goes up with the page
+    if (!wide && cur === 0 && !direct && L.stageHero && !(T[1] && y >= T[1].t0)) {
+      zone = { x: L.stageHero.x, y: L.stageHero.y - y, w: L.stageHero.w, h: L.stageHero.h };
       direct = true; heroChain = true; heroSnap = true; heroP = 0; line = 0;
     }
     for (var k = 1; k < N; k++) if (fieldP[k] === undefined) fieldP[k] = (T[k] && y >= T[k].t1) ? 1 : 0;
@@ -880,17 +1019,14 @@
     }
     if (red) { roll = roll >= 0.5 ? 1 : 0; if (roll < 1) { to = from; roll = 1; } dive = dive >= 0.5 ? 1 : 0; }
     zone = { x: zone.x, y: zone.y, w: zone.w, h: zone.h };
-    var phoneBar = L.mode === 'phone';
-    // r17 mobile pass: on a phone the bar (and its clip line) steps down while the header is back on screen
-    if (phoneBar && !direct) zone.y += L.bandOff || 0;
     // tall and phone, the very end (round 4, J3): if Contact and the footer do not fit under the band, the band
     // (and its clip line) gets shorter over the last 0.4 of a window height, so "Let's talk." is fully in view at
     // the bottom of the page; the whole small globe stays in it
-    var clipEnd = L.clipTop + (phoneBar ? (L.bandOff || 0) : 0);
+    var clipEnd = L.clipTop;
     if (L.mode !== 'wide' && L.endNeed > 0 && !direct) {
       var ek = smooth((y - (maxScroll - L.H * 0.4)) / (L.H * 0.4));
-      var cut = Math.min(L.endNeed, zone.h - (phoneBar ? 0 : L.hudH + L.hudGap) - 90) * ek;
-      if (cut > 0) { zone.h -= cut; clipEnd = Math.round(clipEnd - cut); }
+      var cut = Math.min(L.endNeed, zone.h - L.hudH - L.hudGap - 90) * ek;
+      if (cut > 0) { zone.h -= cut; clipEnd = Math.round(L.clipTop - cut); }
     }
     // in the wide layout the footer pushes the stage up (then, once it reaches the top, shorter), so the name
     // never sits on the planet
@@ -903,7 +1039,7 @@
       }
     }
     var stage, clipNow = clipEnd;
-    if (L.mode === 'wide' || direct || phoneBar) {
+    if (L.mode === 'wide' || direct) {
       // wide: the zone is the stage (the HUD sits above it, in line with the header); the tall start line too
       stage = { x: Math.round(zone.x), y: Math.round(zone.y), w: Math.round(zone.w), h: Math.round(Math.max(80, zone.h)) };
       if (direct) clipNow = line;
@@ -945,11 +1081,6 @@
         // snap (no spring) on the first stage after a resize (QA 9), and while the tall/phone hero planet follows
         // the page or travels unseen to the band (the spring would let it lag behind the name it stands on)
         var snap = snapNext || (L.mode !== 'wide' && S.heroSnap);
-        // r17 mobile pass: the phone's run bar stepping down or up with the header (same size, new y) is already
-        // eased here, so the planet follows it at once instead of springing behind it out of its stage
-        var pst = lastSent.st;
-        if (L.mode === 'phone' && pst && pst.x === st.x && pst.w === st.w && pst.h === st.h) snap = true;
-        lastSent.st = { x: st.x, w: st.w, h: st.h };
         snapNext = false;
         call('setStage', snap ? { x: st.x, y: st.y, w: st.w, h: st.h, snap: true } : { x: st.x, y: st.y, w: st.w, h: st.h });
       }
@@ -1072,11 +1203,7 @@
     // header: hides while scrolling down, comes back on the way up; coloured by the field under it
     var y = S.y;
     if (head) {
-      // r17 mobile pass: on a phone a jump (a link to a section, a hash, a big leap of the scroll) keeps the header
-      // away, so the run bar stays up and the heading lands clear at --anchor-top
-      var jumped = L.mode === 'phone' && y > 160 && (Math.abs(y - headY) > L.H * 0.5 || performance.now() < jumpUntil);
       if (head.contains(document.activeElement)) { head.classList.remove('is-hidden'); }
-      else if (jumped) head.classList.add('is-hidden');
       else if (y > headY + 6 && y > 160) head.classList.add('is-hidden');
       else if (y < headY - 6 || y < 160) head.classList.remove('is-hidden');
       headY = y;
@@ -1086,9 +1213,6 @@
       var clear = y < (L.mode === 'wide' ? (L.heroHold || 0) + 8 : 8);
       var hs = clear ? 'hero' : fieldAt(L.W - 120, 30);
       if (head._clear !== clear) { head._clear = clear; head.classList.toggle('is-clear', clear); }
-      // r17 reorder: the Sound toggle stays out of the first screen; it shows as soon as the visitor scrolls
-      var atTop = y < 8;
-      if (head._top !== atTop) { head._top = atTop; head.classList.toggle('is-top', atTop); }
       if (hs !== head._f) {
         head._f = hs;
         head.style.setProperty('--head-bg', fieldColour(hs));
@@ -1116,16 +1240,6 @@
         var hk0 = smooth(S.heroK);
         rx = Math.round(mix(rx, L.W - L.gr, hk0)); ry = Math.round(mix(ly, L.headB + L.hudGap, hk0));
       }
-      if (L.mode === 'phone' && L.zoneBand && !S.heroChain) {
-        // r17 mobile pass: one fixed place on a phone, right-aligned just left of the badge's stage (the 3D is drawn only
-        // inside the stage, so its clouds never reach the readout) and centred on the disc
-        // (the place readout, when it has a reading, under the run readout in the same column)
-        var bp = barRect(L.zoneBand), dLeft = bp.x + bp.w / 2 - bp.h * CAL.a / 2, dCy = bp.y + bp.h * CAL.b;
-        var hasL = !hudL.classList.contains('is-empty'), tot = hr + (hasL ? hl + 4 : 0);
-        rx = Math.round(Math.max(L.gl + 60, Math.min(dLeft - 8, bp.x - 6)));
-        ry = Math.round(Math.max(bp.y, dCy - tot / 2));
-        ly = ry + hr + 4; lx = Math.round(rx - wl);
-      }
       // the place readout rests on the first screen and while the planet is still moving off it (wide)
       // (r13 pass D: while the km figure is out on a calm screen the run readout stays on, with its value and caption
       // hidden, so the figure lands back in it without a fade)
@@ -1142,8 +1256,6 @@
       if (underHead(boxR)) offR = true;
       if (edgeIn(boxL) && !inHero) offL = true;
       if (edgeIn(boxR) && !kmOut) offR = true;
-      // r17 reorder: the km readout stays out of the first screen; it fades in once the visitor scrolls
-      if (S.y < 8) offR = true;
       // a planet poke on the first screen: its title shows in the run readout's place for its 3 s (QA/J11)
       if (inHero && pokeUntil > performance.now()) offR = false;
       if (hudL._off !== offL) { hudL._off = offL; hudL.classList.toggle('is-off', offL); }
@@ -1159,10 +1271,17 @@
       hudFit();
       paintKm();
     }
-    // On tall screens, clip content at the band's lower edge.
+    // tall and phone: no text is drawn under the band. Each section (and the hero's text) is clipped at the
+    // band's lower edge; the page itself is not clipped, so the hero name can stay under the planet.
     clipText(y);
     fadeBig(y);
-    paintBandFade();
+    // the hero, wide: its words stay, pinned, while the planet moves to its companion place (round 4: no fade,
+    // so no screen is left empty), then scroll away like a page
+    if (heroInner && heroInner._o !== 'x') { heroInner._o = 'x'; heroInner.style.opacity = ''; heroInner.style.visibility = ''; }
+    // the hero name: wide, it stays pinned with the hero's words and fades as the planet starts to move off it;
+    // tall and phone, it scrolls with the page (the planet goes up with it) and fades before the band reaches it
+    // (r13 pass D: the phone too: the letters and his face sink, no fade)
+    if (nameEl) heroExit(y);
     // tall and phone hero: the planet fades out while it travels to the band (QA 8)
     var wlay = document.getElementById('world-layer');
     if (wlay) { var wo = (S.worldO === undefined ? 1 : S.worldO).toFixed(3); if (wlay._o !== wo) { wlay._o = wo; wlay.style.opacity = wo === '1.000' ? '' : wo; } }
@@ -1177,27 +1296,45 @@
       secs.forEach(function (s) { if (s.still) s.still.classList.toggle('is-on', s.i === S.cur); });
     }
   }
-  var headY = 0, jumpUntil = 0;
-  // r17 mobile pass: a 20 px strip just under the phone's clip line, from the field's colour to clear, so text
-  // fades out at the bar's edge instead of showing half-cut letters (off on the calm screens and the first screen)
-  var bandFade = $('#band-fade');
-  function rgbaOf(hex, a) {
-    var m = /^#?([0-9a-f]{6})$/i.exec(hex || ''); if (!m) return 'rgba(0,0,0,0)';
-    var n = parseInt(m[1], 16); return 'rgba(' + (n >> 16 & 255) + ',' + (n >> 8 & 255) + ',' + (n & 255) + ',' + a + ')';
+  var headY = 0;
+  // pass 3 (2): wide and tall, the hero's exit is authored and scrubbed over the first 0.28 window heights of
+  // scroll: each letter of the name sinks straight down behind the name's baseline (masked there), one after
+  // another from the left, and his photo sinks with the letters it stands behind. Scrolling back brings them up.
+  // (It replaces the fade.) Reduced motion: no travel; the name and photo go at once a little way into the scroll.
+  var photoImg = photoEl ? $('img', photoEl) : null;
+  function heroExit(y) {
+    var wide = L.mode === 'wide', H = L.H, n = nameChars.length;
+    var ny = wide ? Math.min(y, L.heroHold || 0) : 0;
+    // (tall: over 0.11 of the height, so he and the name are gone before the planet's trip to the band crosses them)
+    var p = y / (H * (wide ? 0.28 : 0.11)), red = reduced(), gone = true;
+    var sink = (L.name ? L.name.capH : 100) * 1.16;
+    var ks = nameChars.map(function (c, i) { return red ? 0 : letterK(p, i, n); });
+    nameChars.forEach(function (c, i) {
+      if (red ? p <= 0.5 : ks[i] < 1) gone = false;
+      setT(c, 'translate', ks[i] > 0.0005 ? '0 ' + (ks[i] * sink).toFixed(1) + 'px' : '');
+    });
+    // tall: never under the band (it has sunk long before; this is the guard)
+    var band = !wide && L.name && (L.name.top - y) < (L.clipNow || 0) + 8;
+    var nk = (gone || band ? 'h' : 'v') + Math.round(ny);
+    if (nameEl._o !== nk) { nameEl._o = nk; nameEl.style.opacity = ''; nameEl.style.visibility = gone || band ? 'hidden' : ''; nameEl.style.translate = ny ? '0 ' + Math.round(ny) + 'px' : ''; }
+    if (photoEl && L.photo) {
+      // the letters he stands behind (by their places across the name)
+      var px0 = L.photo.x, px1 = L.photo.x + L.photo.w, sum = 0, cnt = 0;
+      (L.name.chars || []).forEach(function (ch, i) { if (ch.x1 > px0 && ch.x0 < px1) { sum += ks[i]; cnt++; } });
+      var pk = cnt ? sum / cnt : ks[n - 1];
+      var pcut = !wide ? Math.round((L.clipNow || 0) - (L.photo.y - y)) : 0;
+      var pkey = pk.toFixed(4) + ',' + Math.round(ny) + ',' + Math.max(0, pcut);
+      if (photoEl._o !== pkey) {
+        photoEl._o = pkey;
+        photoEl.style.opacity = '';
+        photoEl.style.visibility = pk >= 1 || (red && gone) ? 'hidden' : '';
+        photoEl.style.translate = ny ? '0 ' + Math.round(ny) + 'px' : '';
+        photoEl.style.clipPath = pcut > 0 ? 'inset(' + pcut + 'px 0 0 0)' : '';
+        if (photoImg) photoImg.style.translate = pk > 0.0005 ? '0 ' + (pk * L.photo.boxH).toFixed(1) + 'px' : '';
+      }
+    }
   }
-  function paintBandFade() {
-    if (!bandFade) return;
-    var line = L.clipNow || 0;
-    var on = L.mode === 'phone' && line > 1 && !S.hand && !S_riding && !S.heroChain && !reduced();
-    var k = on ? line + ':' + fieldColour(fieldAt(L.W / 2, line + 10)) : 'off';
-    if (bandFade._k === k) return;
-    bandFade._k = k;
-    if (!on) { bandFade.style.visibility = 'hidden'; return; }
-    var c = fieldColour(fieldAt(L.W / 2, line + 10));
-    bandFade.style.transform = 'translateY(' + Math.round(line) + 'px)';
-    bandFade.style.background = 'linear-gradient(' + rgbaOf(c, 1) + ', ' + rgbaOf(c, 0) + ')';
-    bandFade.style.visibility = 'visible';
-  }
+
   // tall and phone: clip each block of text at the line where the band ends (L.clipNow)
   var clipEls = null;
   function clipText(y) {
@@ -1228,7 +1365,7 @@
     for (var i = 0; i < big.length; i++) {
       var b = big[i], t = b.top - y;
       if (b.live && Math.abs(t - line) < L.H * 0.35) t = b.el.getBoundingClientRect().top;
-      var cut = t + (b.off || 0) < line + F;
+      var cut = t < line + F;
       if (cut === !!b.set) continue;
       if (cut && window.gsap) { window.gsap.killTweensOf(b.el); b.el.style.transform = ''; b.el.style.opacity = ''; }
       b.set = cut;
@@ -1250,7 +1387,7 @@
   // size and place when it goes back (transform only). Its digits roll like an odometer with the scroll: a digit
   // turns over in the last quarter of its tenth, the next one along with it when it passes 9.
   var kmBig = null, kmCols = [], KB_FS = 200, kmNext = null, KB_NEXT = 0.34;
-  var NEXT_NAME = { films: 'Meta ads', tinyworld: 'tinyworld', workflow: 'How I make a reel', bwgu: 'Week one', about: 'About me', contact: 'Let’s talk' };
+  var NEXT_NAME = { films: 'Meta ads', tinyworld: 'tinyworld', workflow: 'The AI pipeline', bwgu: 'The film', about: 'About me', contact: 'Let’s talk' };
   function buildKm() {
     var hud = $('#hud');
     if (kmBig || !hud) return;
@@ -1266,7 +1403,7 @@
       } else { c.className = 'kb-fix'; c.textContent = k === '.' ? '.' : ' km'; }
       kmBig.appendChild(c);
     });
-    // the calm screen is a chapter card, not dead air: under the km figure, the next stop's
+    // grade round 1 (26 Nov): the calm screen is a chapter card, not dead air: under the km figure, the next stop's
     // name wipes in (left to right) as the figure lands in its big place
     kmNext = document.createElement('span'); kmNext.className = 'kb-next';
     kmBig.appendChild(kmNext);
@@ -1281,7 +1418,7 @@
     sizeWipe();
   }
   function kmDigits(km) {
-    var v = Math.max(0, km) * 10 + 1e-6, n0 = Math.floor(v), turn = smooth((v - n0 - 0.94) / 0.06);
+    var v = Math.max(0, km) * 10 + 1e-6, n0 = Math.floor(v), turn = smooth((v - n0 - 0.75) / 0.25);
     var t = n0 % 10, u = Math.floor(n0 / 10) % 10, d = Math.floor(n0 / 100) % 10;
     return [
       { n: d, f: u === 9 && t === 9 ? turn : 0, show: n0 >= 100 || (n0 >= 99 && turn > 0) },
@@ -1379,8 +1516,8 @@
   var RUN = {
     start: 'Scroll to run. This page is 42.195 km long.',
     run: 'of 42.195 km',
-    half: 'Halfway. 21 km to go.',
-    finish: 'The finish. I ran my first full marathon in December 2026.'
+    half: 'Halfway. My longest race so far.',
+    finish: 'The finish. My first full marathon is in December.'
   };
   var kmShown = '', capShown = '';
   function hudKm() {
@@ -1405,14 +1542,7 @@
   // the place readout's caption wraps before it would meet the run readout (over the stage's own width)
   function hudFit() {
     if (!hudL || !hudR || !S.zone) return;
-    if (L.mode === 'phone' && L.zoneBand) {
-      // r17 mobile pass: both readouts keep to the room left of the badge's disc
-      var zb = L.zoneBand, roomP = Math.max(100, Math.round(Math.min(zb.x + zb.w / 2 - zb.h * CAL.a / 2 - 8, zb.x - 6) - L.gl)) + 'px';
-      if (hudR._mw !== roomP) { hudR._mw = roomP; hudR.style.maxWidth = roomP; hudSz = null; }
-      if (hudL._mw !== roomP) { hudL._mw = roomP; hudL.style.maxWidth = roomP; hudSz = null; }
-      return;
-    }
-    var rw =Math.round(Math.max(S.zone.w * 0.5, L.mode === 'wide' ? 190 : 150)) + 'px';   // r13 pass B: room for "of 42.195 km" over the badge
+    var rw = Math.round(Math.max(S.zone.w * 0.5, L.mode === 'wide' ? 190 : 150)) + 'px';   // r13 pass B: room for "of 42.195 km" over the badge
     if (hudR._mw !== rw) { hudR._mw = rw; hudR.style.maxWidth = rw; hudSz = null; }
     var mw =Math.max(L.mode === 'wide' ? 160 : 120, Math.round(S.zone.w - hudSize().wr - (L.mode === 'wide' ? 24 : 16))) + 'px';
     if (hudL._mw !== mw) { hudL._mw = mw; hudL.style.maxWidth = mw; hudSz = null; }
@@ -1478,14 +1608,6 @@
     frameN++;
     var y = window.scrollY;
     if (window.innerWidth !== lastW || window.innerHeight !== lastH) { if (barSlid()) lastH = window.innerHeight; else onResize(); }
-    if (L.mode === 'phone') {
-      // r17 mobile pass: while the header is back on screen (after the start line) the run bar and its clip line
-      // ease down by the header's height, so the header never covers the planet
-      var bTgt = (head && !head.classList.contains('is-hidden') && y > 160) ? Math.max(0, L.headB - L.gt) : 0;
-      var bNow = L.bandOff || 0;
-      if (Math.abs(bTgt - bNow) > 0.5) { L.bandOff = reduced() ? bTgt : bNow + (bTgt - bNow) * 0.22; dirty = true; }
-      else if (bNow !== bTgt) { L.bandOff = bTgt; dirty = true; }
-    }
     if (dirty || y !== lastY) {
       if (y !== lastY) movedAt = performance.now();
       dirty = false; lastY = y;
@@ -1508,6 +1630,8 @@
     fadeBig(window.scrollY);
     sendWorld();
     sendBeat();
+    now = performance.now();
+    if (now - calT > 500) { calT = now; calibrate(); }
     requestAnimationFrame(frame);
   }
 
@@ -1532,7 +1656,7 @@
   // and scrollTo() mid-swipe (a jump and a stall each time). A height-only change that small is the browser bar:
   // keep the layout (the 3D canvas and the wipe already reach 140-160 px further down for this) and only re-lay
   // out for a real change: a new width (rotation) or a bigger height change (keyboard, split view).
-  // Later fixes: growth is capped below the wipe canvas's 160 px overscan (the 3D canvas resizes
+  // Review fixes (Gemini, same day): growth is capped below the wipe canvas's 160 px overscan (the 3D canvas resizes
   // itself when it is outgrown), and a layout made while the bar was hidden (a reload or a back-navigation mid-page)
   // is redone once the window is back at the small viewport height (100svh, read from a hidden probe).
   var touchQ = matchMedia('(pointer: coarse)');
@@ -1578,15 +1702,21 @@
   }
   showTime(); setInterval(showTime, 20000);
 
-  // The hero figure is the source for both repeats, including when index.html is opened locally.
-  var views = $('#hero-views').textContent.trim();
-  ['#views-figure', '#qv-views'].forEach(function (selector) {
-    var figure = $(selector);
-    if (!views || !figure) return;
-    figure.textContent = views;
-    var wrapper = figure.closest('[hidden]');
-    if (wrapper) wrapper.hidden = false;
-  });
+  // ---------- figures: views from data/stats.json, the live day counter (shown final, never counted up) ----------
+  function setViews(text, caption) {
+    var f = $('#views-figure'), c = $('#views-caption'), q = $('#qv-views'), hv = $('#hero-views');
+    if (text && f) { if (f._rolling) { f._final = text; f.setAttribute('aria-label', text); } else f.textContent = text; }
+    if (text && hv) hv.textContent = text;
+    if (text && q) q.textContent = text;
+    if (caption && c) c.textContent = caption;
+    // (P5: no longer repeated in the HUD)
+  }
+  if (window.fetch) {
+    fetch('data/stats.json', { cache: 'no-cache' })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (d) { if (d && d.views_text) setViews(d.views_text, d.views_caption); })
+      .catch(function () { /* the numbers written in the page stay */ });
+  }
 
   // ---------- clips ----------
   function play(v) { if (!v) return; var p = v.play(); if (p && p.catch) p.catch(function () {}); }
@@ -1755,7 +1885,6 @@
     var target = document.getElementById(id);
     if (!target) return false;
     var smoothGo = !instant && !reduced();
-    jumpUntil = performance.now() + (smoothGo ? 1600 : 400);
     window.scrollTo({ top: jumpY(target), behavior: smoothGo ? 'smooth' : 'auto' });
     if (history.replaceState) history.replaceState(null, '', '#' + id);
     var h = target.matches('h2') ? target : $('h2', target);
@@ -1765,7 +1894,6 @@
     var fix = jumpFix = function () {
       window.removeEventListener('scrollend', fix); clearTimeout(fix.t);
       if (jumpFix === fix) jumpFix = null;
-      jumpUntil = performance.now() + 250;
       measure();
       var y = jumpY(target);
       if (Math.abs(window.scrollY - y) > 4) window.scrollTo({ top: y, behavior: 'auto' });
@@ -1790,32 +1918,6 @@
   });
   if (head) window.addEventListener('pointermove', function () { if (head.classList.contains('no-hover')) head.classList.remove('no-hover'); }, { passive: true });
   if (head) head.addEventListener('focusin', function () { head.classList.remove('is-hidden'); });
-  if (page) page.addEventListener('focusin', function (e) {
-    var control = e.target;
-    if (!control.matches('a:focus-visible, button:focus-visible')) return;
-    requestAnimationFrame(function () {
-      if (document.activeElement !== control) return;
-      var edge = Math.max(L.headB || 0, L.clipNow || 0) + 10;
-      var box = control.getBoundingClientRect();
-      if (box.top < edge || box.bottom > window.innerHeight - 10) {
-        window.scrollBy({ top: box.top - edge, behavior: 'instant' });
-      }
-    });
-  });
-
-  // ---------- r17 fix (10 Dec): the change log opens in place (the marked 21 Oct row stays visible) ----------
-  (function () {
-    var fig = $('.dg-log'), btn = fig ? $('.log-toggle', fig) : null;
-    if (!fig || !btn) return;
-    btn.addEventListener('click', function () {
-      var open = fig.classList.toggle('is-folded') === false;
-      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
-      btn.textContent = open ? btn.getAttribute('data-open') : btn.getAttribute('data-closed');
-      // the rows that just appeared were never seen, so they show at once (no entrance left waiting on them)
-      $$('.log-more', fig).forEach(function (r) { r.style.opacity = ''; });
-      measure();
-    });
-  })();
 
   // ---------- Quick view ----------
   var qv = $('#quick-view'), qvOpen = $('#qv-open'), qvClose = $('#qv-close');
@@ -1888,7 +1990,7 @@
     dt.style.minWidth = Math.ceil(w) + 'px';
     var fmt = function (v) { var t = String(v); return commas ? t.replace(/\B(?=(\d{3})+(?!\d))/g, ',') : t; };
     var t0 = 0, dur = end > 999 ? 1000 : 800;
-    // Large animated figures count in rounded steps.
+    // lead r6: a big figure counts in round steps (792,000, 799,000, 800,000), so it never rests on 799,996
     var q = end > 999 ? Math.pow(10, String(end).length - 3) : 1;
     dt.textContent = m[1] + fmt(0) + m[3];
     var step = function (now) {
@@ -1939,11 +2041,12 @@
   function partsOf(sec) {
     var col = $('.col-in', sec.el) || $('.hero-inner', sec.el);
     if (!col) return null;
-    if (sec.stop === 'hero') return null;
-    var h = $('h2', col);
+    var h = sec.stop === 'hero' ? $('.headline', sec.el) : $('h2', col);
     var proof = $$('[data-proof]', col);
+    if (sec.stop === 'hero') proof = [photoEl, heroFigs].filter(Boolean);
     var small = [];
     $$('[data-small]', col).forEach(function (e) { small = small.concat(smallRows(e)); });
+    if (sec.stop === 'hero') small = [heroBio, heroBtn].filter(Boolean);
     if (sec.stop === 'contact') small = [].slice.call(col.children).filter(function (c) { return c !== h; });
     return { h: h, proof: proof, small: small };
   }
@@ -2085,8 +2188,8 @@
     hero: "Tedd's tinyworld planet: a small low-poly globe with a guy in a yellow shirt standing on top",
     films: 'The small tinyworld planet, turned to the ads stop: a drive-in screen and two cars stand on it, with the guy in the yellow shirt on top',
     tinyworld: 'The small tinyworld planet, turned to Marina Bay: Marina Bay Sands and a gorilla stand on it, with the guy in the yellow shirt on top',
-    workflow: 'The small tinyworld planet, turned to the reel workflow stop: a line of four machines stands on it, with the guy in the yellow shirt on top',
-    bwgu: 'The small tinyworld planet, turned to the next stop: a film camera on a tripod, a clapperboard and a light stand on it, with the guy in the yellow shirt on top',
+    workflow: 'The small tinyworld planet, turned to the AI pipeline stop: a line of four machines stands on it, with the guy in the yellow shirt on top',
+    bwgu: 'The small tinyworld planet, turned to the Before We Grow Up stop: a film camera on a tripod, a clapperboard and a light stand on it, with the guy in the yellow shirt on top',
     about: 'The small tinyworld planet, turned to the About stop: a running track and a finish gate stand on it, with the guy in the yellow shirt on top',
     contact: 'The small tinyworld planet, turned to the Contact stop: a red letterbox and a signpost stand on it, with the guy in the yellow shirt on top'
   };
@@ -2168,10 +2271,9 @@
       subActs.push({ el: el, items: items, play: play, done: false });
     };
     // the three lessons rise one by one, as a list
-    var riseList = function (items) {
+    add($('.tests'), $$('.tests > li'), function (items) {
       items.forEach(function (li, j) { li.animate([{ translate: '0 40px', opacity: 0 }, { translate: '0 0', opacity: 1 }], { duration: 720, delay: j * 130, easing: EASE, fill: 'backwards' }); });
-    };
-    add($('.tests'), $$('.tests > li'), riseList);
+    });
     // the change log, row by row, 45 ms apart, the marked mistake last and 200 ms later
     var rows = $$('.log tbody tr');
     add($('.log'), rows, function (items) {
@@ -2229,8 +2331,8 @@
     var group = function (els, r, kind) { els.forEach(function (el, i) { if (el) MO.tiles.push({ el: el, y: r, d: (i + 1) * 28, kind: kind || 'y' }); }); };
     group($$('.ad-pair .clip'), ref($('#ads-h')));
     group($$('.ad-more .clip'), ref($('.more-ads')));
-    group($$('.reels--feature .clip'), ref($('#tw-h')));
-    group($$('.reels--more .clip'), ref($('#more-reels-h')));
+    group($$('.reels .clip'), ref($('#tw-h')));
+    group([$('.bwgu-pic img')], ref($('#bw-h')));
     group([$('.about-photo')], ref($('#about-h')), 'scale');
     // (9) the one-line work headlines drift left a little as their section passes
     MO.heads = [];   // r13 pass B: the headlines no longer drift as their section passes
@@ -2306,12 +2408,12 @@
   // ---------- debug state for the overlap test (read only) ----------
   window.SITE = {
     // clipTop: where text is clipped now (tall and phone; 0 at the very top, where the hero has no band yet)
-    // name: the hero name's position and the planet's reserved space
+    // name: the hero name's cap line in the window now, for the overlap test's one allowed case
     state: function () {
       var nm = null;
-      if (nameEl) {
-        var nameRect = nameEl.getBoundingClientRect();
-        nm = { capTop: nameRect.top, capH: nameRect.height, opacity: parseFloat(getComputedStyle(nameEl).opacity), fit: L.zoneHero, cal: CAL };
+      if (L.name && nameEl) {
+        var top = secs[0].el.getBoundingClientRect().top;
+        nm = { capTop: top + L.name.capTop, capH: L.name.capH, opacity: parseFloat(getComputedStyle(nameEl).opacity), fit: L.heroFit || null, cal: CAL };
       }
       return { layout: L.mode, stage: S.stage, zone: S.zone, from: S.from, to: S.to, roll: S.roll, dive: S.dive, cur: secs[S.cur].stop, phase: S.phase, endP: S.endP, clipTop: L.mode === 'wide' ? 0 : (L.clipNow || 0), clipBand: L.clipTop, headB: L.headB, heroP: S.heroP, name: nm, hand: S.hand, kmK: S.kmK, wipe: S.wipe, kroom: S.kroom, words: S.words, km: kmOf(S.y) };
     },
@@ -2343,7 +2445,7 @@
     if ('ResizeObserver' in window) {
       var ro = new ResizeObserver(function () { measure(); });
       ro.observe($('main'));
-      // The hero's words determine where the artwork fits. If they change height after the
+      // P5: the hero's words decide where the name, his photo and the planet go; if they change height after the
       // first layout (the web font arrives after load), lay the hero out again
       if (heroInner) {
         var heroH = heroInner.offsetHeight;
@@ -2363,7 +2465,7 @@
   }
   start();
 
-  // the video tiles lean towards the finger or pointer (a few degrees, sprung back on
+  // grade round 1 (26 Nov): the video tiles lean towards the finger or pointer (a few degrees, sprung back on
   // release), so the work feels like objects, not flat thumbnails. Transform only, one write per frame per tile.
   (function tiltTiles() {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;

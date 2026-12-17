@@ -1387,7 +1387,7 @@
   // size and place when it goes back (transform only). Its digits roll like an odometer with the scroll: a digit
   // turns over in the last quarter of its tenth, the next one along with it when it passes 9.
   var kmBig = null, kmCols = [], KB_FS = 200, kmNext = null, KB_NEXT = 0.34;
-  var NEXT_NAME = { films: 'Meta ads', tinyworld: 'tinyworld', workflow: 'The AI pipeline', bwgu: 'The film', about: 'About me', contact: 'Let’s talk' };
+  var NEXT_NAME = { films: 'Meta ads', tinyworld: 'tinyworld', workflow: 'The AI pipeline', bwgu: 'Before We Grow Up', about: 'About me', contact: 'Let’s talk' };
   function buildKm() {
     var hud = $('#hud');
     if (kmBig || !hud) return;

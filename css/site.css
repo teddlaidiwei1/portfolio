@@ -1168,7 +1168,7 @@ html.js[data-layout="wide"] .about-words > .tool-row { margin-top: auto; padding
 .ad-tile--916 .clip--ad { aspect-ratio: 9 / 16; }
 .ad-k { margin-top: 0.45em; font-size: var(--step-body); font-weight: 800; line-height: 1.2; }
 .ad-kd {
-  margin-right: 0.25em;
+  margin-right: 0;
   font-size: var(--step-lead);
   font-weight: 900;
   font-stretch: 75%;
@@ -1349,7 +1349,7 @@ html.js .about-photo { transform-origin: 50% 100%; }
   .clip video, .clip img { transition: scale 320ms var(--ease-out); }
   .clip:hover video, .clip:focus-visible video { scale: 1.035; }
   :is(.ad-tiles, .reels) > li { transition: opacity 200ms var(--ease-out); }
-  :is(.ad-tiles, .reels):has(.clip:hover, .clip:focus-visible) > li:not(:has(.clip:hover, .clip:focus-visible)) { opacity: 0.55; }
+  :is(.ad-tiles, .reels):has(.clip:hover, .clip:focus-visible) > li:not(:has(.clip:hover, .clip:focus-visible)) { opacity: 0.7; }
 }
 
 /* r13 pass A: the play disc that followed the pointer is gone */
@@ -1408,7 +1408,7 @@ html.js:not([data-layout="wide"]) .proof-two .form-screens > li { scroll-snap-al
 .sec--films .proof-two .log tbody tr, .sec--films .proof-two .log tbody tr:nth-child(odd) { background-color: transparent; color: inherit; }
 .sec--films .proof-two .log tbody tr.is-mark { background-color: var(--yellow); color: var(--ink); }
 .proof-two .log td { padding: 0.2em 0.6em; vertical-align: baseline; line-height: 1.3; }
-.proof-two .log td:first-child { width: 5.2em; font-size: var(--step-lead); font-weight: 900; font-stretch: 75%; letter-spacing: -0.02em; line-height: 1.1; white-space: nowrap; }
+.proof-two .log td:first-child { width: 4.4em; font-size: var(--step-lead); font-weight: 900; font-stretch: 75%; letter-spacing: -0.02em; line-height: 1.1; white-space: nowrap; }
 .proof-two .log tbody tr + tr td { padding-top: 0.2em; }
 html.js[data-layout="phone"] .proof-two .log td:first-child { width: 3.4em; }
 
@@ -1548,7 +1548,7 @@ html.js[data-layout="wide"] .more-ads {
   grid-template-rows: auto 1fr;
   grid-template-areas: "ads figure" "ads copy";
   column-gap: clamp(40px, 4vw, 112px);
-  row-gap: 0;
+  row-gap: clamp(16px, 2.4svh, 32px);
   margin-top: clamp(96px, 15svh, 200px);
 }
 html.js[data-layout="wide"] .more-ads > .more-ads-copy { align-self: end; max-width: 36em; padding-bottom: 3.2em; }
@@ -1614,7 +1614,7 @@ html.js[data-layout="wide"] .about-poster { grid-template-columns: max-content m
 html.js[data-layout="wide"] .sec:not(.sec--hero) > .col { margin-left: var(--col-x, 0px); }
 /* tinyworld: the number fills its column, so its caption goes under it */
 html.js[data-layout="wide"] .stat-row--tw .stat { grid-template-columns: max-content; }
-html.js[data-layout="wide"] .stat-row--tw .stat dd { margin-top: 0.5em; padding-bottom: 0; font-size: var(--step-lead); }
+html.js[data-layout="wide"] .stat-row--tw .stat dd { margin-top: 1.6em; padding-bottom: 0; font-size: var(--step-lead); }
 /* the big figures' captions wrap inside their column (a max-content track let them run on under the 3D) */
 html.js[data-layout="wide"] :is(.stat-row--ads, .stat-row--tw) .stat { grid-template-columns: minmax(0, 1fr); }
 /* r13 pass C: the map ad's play mark sits low on the map, clear of its "Woodlands" label */
@@ -1667,3 +1667,12 @@ html.js[data-layout="wide"] :is(.stat-row--ads, .stat-row--tw) .stat { grid-temp
 }
 /* while the figure is out, the run readout keeps its place but shows nothing (no fade when the figure lands back) */
 .hud-item.is-big .hud-v, .hud-item.is-big .hud-c { visibility: hidden; }
+/* r19 visual fixes (17 Dec): word space in the condensed heads, no orphans, phone reel titles level */
+html.js[data-layout="phone"] .headline, html.js[data-layout="phone"] .poster-h { word-spacing: 0.1em; }
+.sub-h, .sec--films :is(.tests-block, .story-block, .proof-block) > .sub-h { letter-spacing: 0; word-spacing: 0.08em; }
+.tool-row { letter-spacing: 0; }
+.sec--tinyworld .clip:focus-visible { outline-color: var(--ink); }
+.proof-two .log td:last-child { text-wrap: pretty; }
+.points li { text-wrap: pretty; }
+html.js[data-layout="phone"] .reel { align-content: start; }
+.hud-c { text-wrap: balance; }
